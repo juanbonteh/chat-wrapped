@@ -12,9 +12,10 @@ import { ExportVideoModal } from './components/ExportVideoModal';
 
 type ViewMode = 'landing' | 'stories' | 'summary';
 
-const SHARED_SNAPSHOTS: Record<string, string> = {
-  caracas: '/data/caracas.json',
-  'caracas-el-martes': '/data/caracas.json',
+const SHARED_SNAPSHOTS: Record<string, () => Promise<GroupWrappedStats>> = {
+  caracas: () => import('./data/caracas.json').then((m) => m.default as unknown as GroupWrappedStats),
+  'caracas-el-martes': () =>
+    import('./data/caracas.json').then((m) => m.default as unknown as GroupWrappedStats),
 };
 
 function getRequestedSnapshotSlug(): string | null {
@@ -71,11 +72,7 @@ export function App() {
     }
     robots.content = 'noindex, nofollow';
 
-    fetch(SHARED_SNAPSHOTS[initialSlug])
-      .then((res) => {
-        if (!res.ok) throw new Error('No se encontró este Wrapped compartido.');
-        return res.json() as Promise<GroupWrappedStats>;
-      })
+    SHARED_SNAPSHOTS[initialSlug]()
       .then((data) => {
         if (!active) return;
         setSnapshotStats(data);

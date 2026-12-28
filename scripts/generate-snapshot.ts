@@ -6,7 +6,7 @@ import { analyzeChat } from '../src/lib/analyzer.ts';
 
 async function main() {
   const zipPath = process.argv[2];
-  const outPath = process.argv[3] || 'public/data/snapshot.json';
+  const outPath = process.argv[3] || 'src/data/snapshot.json';
   const yearArg = process.argv[4];
 
   if (!zipPath) {
