@@ -32,7 +32,10 @@ const EDITED_RE = /<?\s*(?:se editó este mensaje\.?|this message was edited\.?|
 
 const SYSTEM_BODY_PATTERNS = [
   /cifrad[oa]s? de extremo a extremo/i,
+  /ni siquiera whatsapp puede leerlos/i,
+  /nadie fuera de este chat/i,
   /end-to-end encrypted/i,
+  /no one outside of this chat/i,
   /creó (?:el|este) grupo/i,
   /created (?:this )?group/i,
   /te añadió|te agregó|added you/i,
@@ -55,7 +58,14 @@ const SYSTEM_BODY_PATTERNS = [
   /tu código de seguridad cambió|your security code with/i,
   /esperando este mensaje|waiting for this message/i,
   /solo los administradores pueden enviar/i,
+  /los administradores pueden editar/i,
+  /se cambió el código de seguridad/i,
+  /actualizó los permisos del grupo/i,
+  /empresa usa un servicio seguro/i,
 ];
+
+const STRICT_SYSTEM_RE =
+  /cifrad[oa]s? de extremo a extremo|ni siquiera whatsapp puede leerlos|nadie fuera de este chat|end-to-end encrypted|no one outside of this chat|esperando este mensaje|waiting for this message|tu código de seguridad cambió|your security code with/i;
 
 function cleanLine(raw: string): string {
   return raw.replace(INVISIBLE_RE, '').replace(SPACE_NORM_RE, ' ');
@@ -317,7 +327,10 @@ export function parseWhatsAppText(
     if (h) {
       if (sampleHeaders.length < 1500) sampleHeaders.push(h);
       const { sender, body, isSystem } = splitSenderAndBody(h.rest);
-      const sysCheck = !isSystem && SYSTEM_BODY_PATTERNS.some((re) => re.test(body)) && body.length < 140 && !body.includes('\n');
+      const sysCheck =
+        !isSystem &&
+        (STRICT_SYSTEM_RE.test(body) ||
+          (SYSTEM_BODY_PATTERNS.some((re) => re.test(body)) && body.length < 220 && !body.includes('\n')));
       rawMessages.push({
         header: h,
         sender: sysCheck ? 'Sistema' : sender,
