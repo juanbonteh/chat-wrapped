@@ -74,8 +74,9 @@ export function fmtHourCompact(hour: number): string {
 }
 
 export function fmtDurationMs(ms: number): string {
+  const secs = Math.max(1, Math.round(ms / 1000));
+  if (secs < 60) return `${secs} seg`;
   const mins = ms / 60000;
-  if (mins < 1) return `${Math.max(10, Math.round(ms / 1000))} seg`;
   if (mins < 60) return `${Math.round(mins)} min`;
   const hours = mins / 60;
   if (hours < 24) {

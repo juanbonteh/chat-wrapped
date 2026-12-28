@@ -513,9 +513,8 @@ export function buildSlides(stats: GroupWrappedStats): SlideDefinition[] {
     });
   }
 
-  // 8+. UN PREMIO PROTAGONISTA POR SLIDE (los top 6-8 más épicos con paleta propia!)
-  const spotlightAwards = stats.awards.slice(0, 8);
-  for (const award of spotlightAwards) {
+  // 8+. UN PREMIO PROTAGONISTA POR SLIDE (muestra todos los premios equilibrados)
+  for (const award of stats.awards) {
     const isLightBg = award.fg === '#08070d';
     slides.push({
       id: `premio-${award.id}`,
@@ -592,12 +591,16 @@ export function buildSlides(stats: GroupWrappedStats): SlideDefinition[] {
       render: (s) => {
         const fast = s.fastestReplier!;
         const slow = s.slowestReplier!;
+        const medSpread = Math.abs((slow.medianReplyMs ?? 0) - (fast.medianReplyMs ?? 0));
+        const useAvg = medSpread < 30_000;
+        const fastVal = useAvg ? fast.avgReplyMs ?? 0 : fast.medianReplyMs ?? 0;
+        const slowVal = useAvg ? slow.avgReplyMs ?? 0 : slow.medianReplyMs ?? 0;
         return (
           <div className="relative flex h-full flex-col">
             <GraphicRings color="rgba(30,215,96,0.12)" />
 
             <p className="relative z-10 animate-pop-in text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#5eead4]">
-              Tiempo de respuesta
+              {useAvg ? 'Tiempo promedio de respuesta' : 'Tiempo de respuesta'}
             </p>
 
             <div className="relative z-10 my-auto space-y-9">
@@ -609,7 +612,7 @@ export function buildSlides(stats: GroupWrappedStats): SlideDefinition[] {
                   {shortName(fast.name, 15)}
                 </p>
                 <p className="mt-1.5 font-mono-data text-2xl font-bold text-[#1ed760]">
-                  {fmtDurationMs(fast.medianReplyMs ?? 0)}
+                  {fmtDurationMs(fastVal)}
                 </p>
               </div>
 
@@ -623,7 +626,7 @@ export function buildSlides(stats: GroupWrappedStats): SlideDefinition[] {
                   {shortName(slow.name, 15)}
                 </p>
                 <p className="mt-1.5 font-mono-data text-2xl font-bold text-[#fb7185]">
-                  {fmtDurationMs(slow.medianReplyMs ?? 0)}
+                  {fmtDurationMs(slowVal)}
                 </p>
               </div>
             </div>

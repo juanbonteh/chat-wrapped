@@ -1,7 +1,7 @@
 // Stopwords en español + ruido típico de WhatsApp para obtener palabras realmente significativas
 export const SPANISH_STOPWORDS = new Set([
   // Artículos, preposiciones, conjunciones, pronombres
-  'el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'lo', 'al', 'del',
+  'el', 'la', 'los', 'las', 'un', 'una', 'uno', 'unos', 'unas', 'lo', 'al', 'del',
   'de', 'en', 'con', 'por', 'para', 'sin', 'sobre', 'entre', 'hasta', 'desde',
   'hacia', 'según', 'segun', 'durante', 'mediante', 'contra', 'bajo', 'tras',
   'que', 'qué', 'quien', 'quién', 'quienes', 'cual', 'cuál', 'cuyo', 'donde', 'dónde',
@@ -46,7 +46,7 @@ export const SPANISH_STOPWORDS = new Set([
   'manana', 'ahora', 'despues', 'después', 'antes', 'siempre', 'nunca', 'jamas', 'jamás',
   'vez', 'veces', 'dia', 'día', 'dias', 'días', 'año', 'ano', 'años', 'anos', 'mes', 'semana', 'hora', 'horas', 'rato', 'momento',
   'cosa', 'cosas', 'algo', 'parte', 'forma', 'punto', 'caso', 'hecho', 'tipo', 'tema',
-  'pa', 'pal', 'pq', 'xq', 'xk', 'ke', 'q', 'k', 'x', 'd', 'tb', 'tmb', 'tbn', 'toy', 'tas', 'tá',
+  'pa', 'pal', 'pq', 'xq', 'xk', 'porq', 'prq', 'xqe', 'ke', 'q', 'k', 'x', 'd', 'tb', 'tmb', 'tbn', 'toy', 'tas', 'tá',
   'ta', 'to', 'toa', 'toi', 'pa', 'pal', 'pos', 'ps', 'wn', 'ps', 'nd', 'nda',
   // Inglés común
   'the', 'and', 'for', 'that', 'this', 'with', 'you', 'your', 'not', 'but', 'from', 'are', 'was',

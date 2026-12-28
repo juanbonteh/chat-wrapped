@@ -19,14 +19,17 @@ const URL_RE = /https?:\/\/[^\s<>"{}|\\^`[\]]+/gi;
 const LAUGH_RE =
   /\b(?:(?:ja){2,}j?|jaja+|(?:je){2,}j?|(?:ji){2,}j?|(?:ha){2,}h?|(?:he){2,}h?|(?:js){2,}j?|kjj+|k+j+a+|xd+|lmao|lmfao|rofl|lol+)\b|[😂🤣😹😆]/giu;
 
-// Regex moderna para emojis compuestos (incluye tonos de piel y ZWJ)
+// Regex moderna para emojis compuestos (incluye tonos de piel \p{Emoji_Modifier} y secuencias ZWJ)
 let EMOJI_RE: RegExp;
 try {
   EMOJI_RE =
-    /(?:\p{Regional_Indicator}{2}|\p{Emoji_Presentation}|\p{Extended_Pictographic}(?:\uFE0F|\u200D(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}))*)/gu;
+    /(?:\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|\p{Extended_Pictographic})(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D(?:\p{Emoji_Presentation}|\p{Extended_Pictographic})(?:\uFE0F|\p{Emoji_Modifier})?)*)/gu;
 } catch {
   EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu;
 }
+
+// Modificadores de tono de piel / variación sueltos que nunca deben contarse solos
+const STANDALONE_MODIFIER_RE = /^[\u{1F3FB}-\u{1F3FF}\uFE0E\uFE0F\u200D]$/u;
 
 const EDITED_RE = /<?\s*(?:se editó este mensaje\.?|this message was edited\.?|mensaje editado\.?)\s*>?$/i;
 
@@ -154,13 +157,15 @@ function isMediaPlaceholder(text: string): boolean {
   );
 }
 
-function extractEmojis(text: string): string[] {
+export function extractEmojis(text: string): string[] {
   const matches = text.match(EMOJI_RE);
   if (!matches) return [];
-  // Filtrar caracteres sueltos tipo ©, ®, #, *, dígitos
+  // Filtrar caracteres sueltos tipo ©, ®, #, *, dígitos y modificadores de tono de piel aislados
   return matches.filter((e) => {
     const code = e.codePointAt(0) ?? 0;
-    return code >= 0x203c && e !== '\u200d' && e !== '\ufe0f';
+    if (code < 0x203c) return false;
+    if (STANDALONE_MODIFIER_RE.test(e)) return false;
+    return true;
   });
 }
 

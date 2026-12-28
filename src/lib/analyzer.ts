@@ -23,6 +23,11 @@ import {
   shortName,
 } from './format';
 import { SPANISH_STOPWORDS } from './stopwords';
+import { extractEmojis } from './parser';
+
+function stripAccents(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
 
 const CONVERSATION_GAP_MS = 4 * 60 * 60 * 1000; // 4 horas de silencio
 const REPLY_WINDOW_MS = 12 * 60 * 60 * 1000; // máx 12h para contar como respuesta directa
@@ -165,6 +170,31 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
   const groupName = options.groupNameOverride?.trim() || chat.groupName;
   const periodLabel = options.year === 'all' ? 'Todo el historial' : String(options.year);
   const dateRangeLabel = `${fmtDateShort(startDate)} — ${fmtDateShort(endDate)}`;
+
+  // Emojis y tokens que pertenecen a nombres de integrantes o al nombre del grupo
+  // (ej. "Gian 🐓" -> excluir 🐓 y "gian" de los rankings de emojis y palabras)
+  const excludedEmojis = new Set<string>();
+  const excludedNameTokens = new Set<string>();
+  const nameSources = [
+    groupName,
+    chat.groupName,
+    ...chat.participants,
+    ...Object.values(aliases),
+  ];
+  for (const src of nameSources) {
+    if (!src) continue;
+    for (const e of extractEmojis(src)) {
+      excludedEmojis.add(e);
+    }
+    const toks = src.match(TOKEN_RE);
+    if (toks) {
+      for (const t of toks) {
+        if (t.length >= 3 && src !== groupName && src !== chat.groupName) {
+          excludedNameTokens.add(stripAccents(t));
+        }
+      }
+    }
+  }
 
   // Acumuladores globales
   let totalWords = 0;
@@ -341,8 +371,9 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
       acc.laughterGiven += m.laughterCount;
     }
 
-    // Emojis
+    // Emojis (excluyendo los que forman parte del nombre de un integrante o del grupo)
     for (const e of m.emojis) {
+      if (excludedEmojis.has(e)) continue;
       globalEmojis.set(e, (globalEmojis.get(e) ?? 0) + 1);
       acc.emojis.set(e, (acc.emojis.get(e) ?? 0) + 1);
       dc.emojis.set(e, (dc.emojis.get(e) ?? 0) + 1);
@@ -378,7 +409,14 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
         const meaningful: string[] = [];
         for (const rawTok of tokens) {
           const w = normalizeWord(rawTok);
-          if (w.length < 3 || LAUGH_TOKEN_RE.test(w) || SPANISH_STOPWORDS.has(w)) continue;
+          if (
+            w.length < 3 ||
+            LAUGH_TOKEN_RE.test(w) ||
+            SPANISH_STOPWORDS.has(w) ||
+            excludedNameTokens.has(stripAccents(w))
+          ) {
+            continue;
+          }
           globalWords.set(w, (globalWords.get(w) ?? 0) + 1);
           acc.words.set(w, (acc.words.get(w) ?? 0) + 1);
           meaningful.push(w);
@@ -607,301 +645,378 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
     };
   });
 
-  // Tiempos de respuesta (solo miembros con al menos 8 muestras)
+  // Tiempos de respuesta (si las medianas empatan por debajo de 30 seg, desempatamos con el promedio)
   const minReplySamples = Math.max(3, Math.min(12, Math.floor(totalMessages * 0.005)));
-  const replyRanking = members
-    .filter((m) => m.medianReplyMs !== null && m.replySampleCount >= minReplySamples)
-    .sort((a, b) => (a.medianReplyMs ?? Infinity) - (b.medianReplyMs ?? Infinity));
+  const rawReplyMembers = members.filter(
+    (m) => m.medianReplyMs !== null && m.replySampleCount >= minReplySamples
+  );
+  const medVals = rawReplyMembers.map((m) => m.medianReplyMs ?? 0);
+  const medSpread = medVals.length >= 2 ? Math.max(...medVals) - Math.min(...medVals) : 0;
+  const useAvgFallback = medSpread < 30_000;
+  const replyRanking = [...rawReplyMembers].sort((a, b) =>
+    useAvgFallback
+      ? (a.avgReplyMs ?? Infinity) - (b.avgReplyMs ?? Infinity)
+      : (a.medianReplyMs ?? Infinity) - (b.medianReplyMs ?? Infinity)
+  );
+  if (useAvgFallback) {
+    // Exponer el tiempo real de desempate en medianReplyMs de lectura si hiciera falta no mutamos data,
+    // así StorySlides puede mostrar avgReplyMs si difieren.
+  }
 
   const fastestReplier = replyRanking[0] ?? null;
   const slowestReplier = replyRanking.length >= 2 ? replyRanking[replyRanking.length - 1] : null;
 
-  // === PREMIOS ROAST ===
+  // === PREMIOS ROAST EQUITATIVOS (máx 2 por persona, TODOS con protagonismo) ===
   const minActivityForRatio = Math.max(5, Math.floor(totalMessages * 0.02));
   const eligible = members.filter((m) => m.messageCount >= minActivityForRatio);
   const pool = eligible.length >= 2 ? eligible : members;
 
+  interface AwardCandidateSpec {
+    id: string;
+    category: 1 | 2 | 3;
+    emoji: string;
+    title: string;
+    roast: string;
+    accent: string;
+    bg: string;
+    fg: string;
+    priority: number; // menor = más icónico
+    eligiblePool: MemberStats[];
+    score: (m: MemberStats) => number;
+    valid: (m: MemberStats) => boolean;
+    formatStat: (m: MemberStats) => { value: string; label: string };
+  }
+
+  const awardSpecs: AwardCandidateSpec[] = [
+    {
+      id: 'main-character',
+      category: 1,
+      priority: 1,
+      emoji: '👑',
+      title: 'Protagonista',
+      roast: 'Si el grupo fuera una serie, claramente cobraría el doble que el resto.',
+      accent: '#08070d',
+      bg: 'linear-gradient(155deg, #facc15 0%, #ff8c00 100%)',
+      fg: '#08070d',
+      eligiblePool: members,
+      score: (m) => m.messageCount,
+      valid: (m) => m.rank === 1,
+      formatStat: (m) => ({ value: `${Math.round(m.sharePercent)}%`, label: 'de todo el chat' }),
+    },
+    {
+      id: 'podcaster',
+      category: 2,
+      priority: 2,
+      emoji: '🎙️',
+      title: 'El Podcaster',
+      roast: 'Alérgico al teclado. Si el audio no dura mínimo tres minutos, no cuenta.',
+      accent: '#ffffff',
+      bg: 'linear-gradient(160deg, #ff5500 0%, #b91c1c 100%)',
+      fg: '#ffffff',
+      eligiblePool: members,
+      score: (m) => (m.messageCount > 0 ? m.audioCount / m.messageCount : 0) * 0.6 + m.audioCount / Math.max(1, Math.max(...members.map((x) => x.audioCount))) * 0.4,
+      valid: (m) => m.audioCount >= 3,
+      formatStat: (m) => ({ value: fmtNum(m.audioCount), label: 'notas de voz' }),
+    },
+    {
+      id: 'sticker-king',
+      category: 3,
+      priority: 3,
+      emoji: '🏷️',
+      title: 'Stickerólogo',
+      roast: 'Tiene un sticker archivado para cada trauma, chisme y drama del grupo.',
+      accent: '#08070d',
+      bg: 'linear-gradient(155deg, #a78bfa 0%, #22d3ee 100%)',
+      fg: '#08070d',
+      eligiblePool: members,
+      score: (m) => (m.messageCount > 0 ? m.stickerCount / m.messageCount : 0) * 0.6 + m.stickerCount / Math.max(1, Math.max(...members.map((x) => x.stickerCount))) * 0.4,
+      valid: (m) => m.stickerCount >= 4,
+      formatStat: (m) => ({ value: fmtNum(m.stickerCount), label: 'stickers enviados' }),
+    },
+    {
+      id: 'immortal',
+      category: 1,
+      priority: 4,
+      emoji: '🧲',
+      title: 'Inmortal',
+      roast: 'No conoce las vacaciones de WhatsApp. Presente todos los días sin fallar.',
+      accent: '#08070d',
+      bg: 'linear-gradient(155deg, #2dd4bf 0%, #1ed760 100%)',
+      fg: '#08070d',
+      eligiblePool: pool,
+      score: (m) => m.longestStreakDays,
+      valid: (m) => m.longestStreakDays >= 7,
+      formatStat: (m) => ({ value: `${m.longestStreakDays} días`, label: 'racha sin fallar' }),
+    },
+    {
+      id: 'cineasta',
+      category: 2,
+      priority: 5,
+      emoji: '🎬',
+      title: 'El Cineasta',
+      roast: 'El grupo sobrevive a base de los videos y clips que deja caer de la nada.',
+      accent: '#ffffff',
+      bg: 'linear-gradient(160deg, #0f172a 0%, #2563eb 100%)',
+      fg: '#ffffff',
+      eligiblePool: members,
+      score: (m) => (m.messageCount > 0 ? m.videoCount / m.messageCount : 0) * 0.7 + m.videoCount / Math.max(1, Math.max(...members.map((x) => x.videoCount))) * 0.3,
+      valid: (m) => m.videoCount >= 5,
+      formatStat: (m) => ({ value: fmtNum(m.videoCount), label: 'videos enviados' }),
+    },
+    {
+      id: 'comedian',
+      category: 2,
+      priority: 6,
+      emoji: '😂',
+      title: 'El Comediante',
+      roast: 'Merece sueldo fijo por sostener el humor de este grupo todo el año.',
+      accent: '#08070d',
+      bg: 'linear-gradient(155deg, #1ed760 0%, #a3e635 100%)',
+      fg: '#08070d',
+      eligiblePool: pool,
+      score: (m) => (m.messageCount > 0 ? m.laughterReceived / m.messageCount : 0) * 0.55 + m.laughterReceived / Math.max(1, Math.max(...pool.map((x) => x.laughterReceived))) * 0.45,
+      valid: (m) => m.laughterReceived >= 3,
+      formatStat: (m) => ({ value: fmtNum(m.laughterReceived), label: 'risas provocadas' }),
+    },
+    {
+      id: 'deleter',
+      category: 3,
+      priority: 7,
+      emoji: '🕵️',
+      title: 'El Arrepentido',
+      roast: 'Escribe, entra en pánico y borra. Tranquilo, todos alcanzamos a ver la noti.',
+      accent: '#f5d0fe',
+      bg: 'linear-gradient(160deg, #18181b 0%, #701a75 75%, #09090b 100%)',
+      fg: '#ffffff',
+      eligiblePool: members,
+      score: (m) => m.deletedCount,
+      valid: (m) => m.deletedCount >= 2,
+      formatStat: (m) => ({ value: fmtNum(m.deletedCount), label: 'msgs eliminados' }),
+    },
+    {
+      id: 'killer',
+      category: 1,
+      priority: 8,
+      emoji: '🔪',
+      title: 'Mata-Charlas',
+      roast: 'Manda un mensaje y el grupo entero decide que es momento de desconectarse.',
+      accent: '#08070d',
+      bg: 'linear-gradient(155deg, #ff2d75 0%, #ff5c39 100%)',
+      fg: '#08070d',
+      eligiblePool: pool,
+      score: (m) => m.killRate,
+      valid: (m) => m.conversationKills >= 3,
+      formatStat: (m) => ({ value: fmtNum(m.conversationKills), label: 'silencios de +4h' }),
+    },
+    {
+      id: 'vampire',
+      category: 1,
+      priority: 9,
+      emoji: '🦉',
+      title: 'El Vampiro',
+      roast: 'El sol le da alergia. Sus mejores ideas y chismes nacen después de medianoche.',
+      accent: '#d8b4fe',
+      bg: 'linear-gradient(160deg, #1b0b3b 0%, #6d28d9 62%, #0a0616 100%)',
+      fg: '#ffffff',
+      eligiblePool: pool,
+      score: (m) => m.nightPercent,
+      valid: (m) => m.nightMessages >= 3,
+      formatStat: (m) => ({ value: fmtNum(m.nightMessages), label: 'entre 12am y 5am' }),
+    },
+    {
+      id: 'firestarter',
+      category: 3,
+      priority: 10,
+      emoji: '🔥',
+      title: 'El Encendedor',
+      roast: 'Cuando el grupo parece muerto, cae con un "oye, no van a creer lo que pasó".',
+      accent: '#ffffff',
+      bg: 'linear-gradient(160deg, #dc2626 0%, #ea580c 60%, #f59e0b 100%)',
+      fg: '#ffffff',
+      eligiblePool: pool,
+      score: (m) => m.conversationStarts,
+      valid: (m) => m.conversationStarts >= 4,
+      formatStat: (m) => ({ value: fmtNum(m.conversationStarts), label: 'charlas revividas' }),
+    },
+    {
+      id: 'machine-gun',
+      category: 2,
+      priority: 11,
+      emoji: '⚡',
+      title: 'Metralleta',
+      roast: 'Escribe una palabra por mensaje y te explota el celular de notificaciones.',
+      accent: '#08070d',
+      bg: 'linear-gradient(155deg, #22d3ee 0%, #3b82f6 100%)',
+      fg: '#08070d',
+      eligiblePool: pool,
+      score: (m) => m.maxConsecutiveMsgs,
+      valid: (m) => m.maxConsecutiveMsgs >= 5,
+      formatStat: (m) => ({ value: `${m.maxConsecutiveMsgs}`, label: 'seguidos sin pausa' }),
+    },
+    {
+      id: 'paparazzi',
+      category: 2,
+      priority: 12,
+      emoji: '📸',
+      title: 'El Paparazzi',
+      roast: 'Documenta absolutamente todo. Mitad del almacenamiento del grupo es culpa suya.',
+      accent: '#08070d',
+      bg: 'linear-gradient(155deg, #38bdf8 0%, #a5f3fc 100%)',
+      fg: '#08070d',
+      eligiblePool: members,
+      score: (m) => (m.messageCount > 0 ? m.imageCount / m.messageCount : 0) * 0.5 + m.imageCount / Math.max(1, Math.max(...members.map((x) => x.imageCount))) * 0.5,
+      valid: (m) => m.imageCount >= 10,
+      formatStat: (m) => ({ value: fmtNum(m.imageCount), label: 'fotos enviadas' }),
+    },
+    {
+      id: 'asker',
+      category: 3,
+      priority: 13,
+      emoji: '❓',
+      title: 'El Preguntón',
+      roast: 'Si hay una duda en la mesa, siempre tiene tres preguntas de seguimiento.',
+      accent: '#ffffff',
+      bg: 'linear-gradient(155deg, #7c3aed 0%, #ec4899 100%)',
+      fg: '#ffffff',
+      eligiblePool: pool,
+      score: (m) => (m.messageCount > 0 ? m.questionsCount / m.messageCount : 0),
+      valid: (m) => m.questionsCount >= 15,
+      formatStat: (m) => ({ value: fmtNum(m.questionsCount), label: 'preguntas hechas' }),
+    },
+    {
+      id: 'early-bird',
+      category: 3,
+      priority: 14,
+      emoji: '🌅',
+      title: 'El Madrugador',
+      roast: 'Ya mandó "buenos días" y tres noticias cuando el resto ni apaga la alarma.',
+      accent: '#08070d',
+      bg: 'linear-gradient(155deg, #fde047 0%, #fb923c 100%)',
+      fg: '#08070d',
+      eligiblePool: pool,
+      score: (m) => m.morningPercent,
+      valid: (m) => m.morningMessages >= 4,
+      formatStat: (m) => ({ value: fmtNum(m.morningMessages), label: 'entre 5am y 10am' }),
+    },
+    {
+      id: 'novelist',
+      category: 2,
+      priority: 15,
+      emoji: '📜',
+      title: 'El Novelista',
+      roast: '¿Un "sí" o un "no"? Jamás. Cada opinión suya viene con prólogo y epílogo.',
+      accent: '#08070d',
+      bg: 'linear-gradient(155deg, #fb7185 0%, #f472b6 55%, #fde047 100%)',
+      fg: '#08070d',
+      eligiblePool: pool,
+      score: (m) => m.avgWordsPerMsg,
+      valid: (m) => m.avgWordsPerMsg >= 3.8,
+      formatStat: (m) => ({ value: m.avgWordsPerMsg.toFixed(1), label: 'palabras por msg' }),
+    },
+    {
+      id: 'ghost',
+      category: 1,
+      priority: 16,
+      emoji: '👻',
+      title: 'El Fantasma',
+      roast: 'Lee los 200 mensajes en silencio y contesta tres días después como si nada.',
+      accent: '#cbd5e1',
+      bg: 'linear-gradient(160deg, #0f172a 0%, #334155 60%, #090d16 100%)',
+      fg: '#ffffff',
+      eligiblePool: members,
+      score: (m) => -m.messageCount,
+      valid: (m) => members.length >= 3 && m.name !== members[0].name,
+      formatStat: (m) =>
+        m.longestAbsenceDays >= 7
+          ? { value: `${m.longestAbsenceDays} días`, label: 'desaparecido' }
+          : { value: fmtNum(m.messageCount), label: 'mensajes totales' },
+    },
+  ];
+
+  // Reglas de equidad: tope por integrante para evitar monopolios
+  const maxPerMember = members.length >= 6 ? 2 : members.length >= 3 ? 2 : 4;
+  const targetTotalAwards = Math.min(12, Math.max(members.length, members.length * 2));
+  const winCount = new Map<string, number>();
+  const usedAwards = new Set<string>();
   const awards: AwardCard[] = [];
-  const pushAward = (
-    id: string,
-    category: 1 | 2 | 3,
-    emoji: string,
-    title: string,
-    roast: string,
-    winner: MemberStats,
-    statLabel: string,
-    statValue: string,
-    accent: string,
-    bg: string,
-    fg: string
-  ) => {
+
+  const grantAward = (spec: AwardCandidateSpec, winner: MemberStats) => {
+    const stat = spec.formatStat(winner);
     const card: AwardCard = {
-      id,
-      category,
-      emoji,
-      title,
-      roast,
+      id: spec.id,
+      category: spec.category,
+      emoji: spec.emoji,
+      title: spec.title,
+      roast: spec.roast,
       winner: winner.name,
       winnerColor: winner.color,
       winnerInitials: winner.initials,
-      statLabel,
-      statValue,
-      accent,
-      bg,
-      fg,
+      statLabel: stat.label,
+      statValue: stat.value,
+      accent: spec.accent,
+      bg: spec.bg,
+      fg: spec.fg,
     };
     awards.push(card);
     winner.badges.push(card);
+    usedAwards.add(spec.id);
+    winCount.set(winner.name, (winCount.get(winner.name) ?? 0) + 1);
   };
 
-  // 1. Protagonista del Año
-  if (members[0]) {
-    pushAward(
-      'main-character',
-      1,
-      '👑',
-      'Protagonista',
-      'Si el grupo fuera una serie, claramente cobraría el doble que el resto.',
-      members[0],
-      'de todo el chat',
-      `${Math.round(members[0].sharePercent)}%`,
-      '#08070d',
-      'linear-gradient(155deg, #facc15 0%, #ff8c00 100%)',
-      '#08070d'
-    );
+  // Paso 1: asignar Protagonista primero si existe
+  const mcSpec = awardSpecs[0];
+  if (members[0] && mcSpec.valid(members[0])) {
+    grantAward(mcSpec, members[0]);
   }
 
-  // 2. El Vampiro
-  const vampire = [...pool].sort((a, b) => b.nightPercent - a.nightPercent || b.nightMessages - a.nightMessages)[0];
-  if (vampire && vampire.nightMessages >= 3) {
-    pushAward(
-      'vampire',
-      1,
-      '🦉',
-      'El Vampiro',
-      'El sol le da alergia. Sus mejores ideas y chismes nacen después de medianoche.',
-      vampire,
-      'entre 12am y 5am',
-      `${fmtNum(vampire.nightMessages)}`,
-      '#d8b4fe',
-      'linear-gradient(160deg, #1b0b3b 0%, #6d28d9 62%, #0a0616 100%)',
-      '#ffffff'
-    );
-  }
-
-  // 3. El Fantasma
-  if (members.length >= 3) {
-    const ghost = [...members].sort((a, b) => a.messageCount - b.messageCount)[0];
-    if (ghost && ghost.name !== members[0].name) {
-      pushAward(
-        'ghost',
-        1,
-        '👻',
-        'El Fantasma',
-        'Lee los 200 mensajes en silencio y contesta tres días después como si nada.',
-        ghost,
-        ghost.longestAbsenceDays >= 7 ? 'días desaparecido' : 'mensajes en total',
-        ghost.longestAbsenceDays >= 7 ? `${ghost.longestAbsenceDays}` : `${fmtNum(ghost.messageCount)}`,
-        '#cbd5e1',
-        'linear-gradient(160deg, #0f172a 0%, #334155 60%, #090d16 100%)',
-        '#ffffff'
-      );
+  // Paso 2: garantizar que TODOS tengan al menos 1 premio real donde sean fuertes
+  const unrewarded = () => members.filter((m) => (winCount.get(m.name) ?? 0) === 0);
+  while (unrewarded().length > 0) {
+    let bestPair: { spec: AwardCandidateSpec; member: MemberStats; normRank: number } | null = null;
+    for (const m of unrewarded()) {
+      for (const spec of awardSpecs) {
+        if (usedAwards.has(spec.id)) continue;
+        if (!spec.eligiblePool.includes(m) || !spec.valid(m)) continue;
+        const ranked = [...spec.eligiblePool]
+          .filter(spec.valid)
+          .sort((a, b) => spec.score(b) - spec.score(a));
+        const rankIdx = ranked.findIndex((x) => x.name === m.name);
+        if (rankIdx === -1) continue;
+        // Preferir cuando es #1 o #2 real en esa categoría
+        const normRank = rankIdx * 10 + (spec.priority * 0.25);
+        if (!bestPair || normRank < bestPair.normRank) {
+          bestPair = { spec, member: m, normRank };
+        }
+      }
     }
+    if (!bestPair) break;
+    grantAward(bestPair.spec, bestPair.member);
   }
 
-  // 4. Asesino de Conversaciones
-  const killer = [...pool].sort((a, b) => b.killRate - a.killRate || b.conversationKills - a.conversationKills)[0];
-  if (killer && killer.conversationKills >= 3) {
-    pushAward(
-      'killer',
-      1,
-      '🔪',
-      'Mata-Charlas',
-      'Manda un mensaje y el grupo entero decide que es momento de desconectarse.',
-      killer,
-      'silencios de +4h',
-      `${fmtNum(killer.conversationKills)}`,
-      '#08070d',
-      'linear-gradient(155deg, #ff2d75 0%, #ff5c39 100%)',
-      '#08070d'
-    );
-  }
+  // Paso 3: completar hasta targetTotalAwards repartiendo de forma equitativa (tope maxPerMember)
+  // Solo otorgamos premios donde el ganador sea #1 o #2 real en esa categoría (nada forzado).
+  const remainingSpecs = awardSpecs
+    .filter((s) => !usedAwards.has(s.id))
+    .sort((a, b) => a.priority - b.priority);
 
-  // 5. El Comediante
-  const comedian = [...pool].sort((a, b) => b.laughterReceived - a.laughterReceived)[0];
-  if (comedian && comedian.laughterReceived >= 3) {
-    pushAward(
-      'comedian',
-      2,
-      '😂',
-      'El Comediante',
-      'Merece sueldo fijo por sostener el humor de este grupo todo el año.',
-      comedian,
-      'risas provocadas',
-      `${fmtNum(comedian.laughterReceived)}`,
-      '#08070d',
-      'linear-gradient(155deg, #1ed760 0%, #a3e635 100%)',
-      '#08070d'
-    );
-  } else {
-    const laugher = [...pool].sort((a, b) => b.laughterGiven - a.laughterGiven)[0];
-    if (laugher && laugher.laughterGiven >= 5) {
-      pushAward(
-        'comedian',
-        2,
-        '🤣',
-        'Risa Fácil',
-        'Se ríe hasta del "ok". El público soñado de cualquier chiste malo.',
-        laugher,
-        'risas enviadas',
-        `${fmtNum(laugher.laughterGiven)}`,
-        '#08070d',
-        'linear-gradient(155deg, #1ed760 0%, #a3e635 100%)',
-        '#08070d'
-      );
-    }
-  }
-
-  // 6. El Podcaster
-  const podcaster = [...members].sort((a, b) => b.audioCount - a.audioCount)[0];
-  if (podcaster && podcaster.audioCount >= 3) {
-    pushAward(
-      'podcaster',
-      2,
-      '🎙️',
-      'El Podcaster',
-      'Alérgico al teclado. Si el audio no dura mínimo tres minutos, no cuenta.',
-      podcaster,
-      'notas de voz',
-      `${fmtNum(podcaster.audioCount)}`,
-      '#ffffff',
-      'linear-gradient(160deg, #ff5500 0%, #b91c1c 100%)',
-      '#ffffff'
-    );
-  }
-
-  // 7. El Novelista
-  const novelist = [...pool].sort((a, b) => b.avgWordsPerMsg - a.avgWordsPerMsg)[0];
-  if (novelist && novelist.avgWordsPerMsg >= 6) {
-    pushAward(
-      'novelist',
-      2,
-      '📜',
-      'El Novelista',
-      '¿Un "sí" o un "no"? Jamás. Cada opinión suya viene con prólogo y epílogo.',
-      novelist,
-      'palabras por msg',
-      `${novelist.avgWordsPerMsg.toFixed(1)}`,
-      '#08070d',
-      'linear-gradient(155deg, #fb7185 0%, #f472b6 55%, #fde047 100%)',
-      '#08070d'
-    );
-  }
-
-  // 8. Metralleta
-  const doubleTexter = [...pool].sort((a, b) => b.maxConsecutiveMsgs - a.maxConsecutiveMsgs)[0];
-  if (doubleTexter && doubleTexter.maxConsecutiveMsgs >= 5) {
-    pushAward(
-      'machine-gun',
-      2,
-      '⚡',
-      'Metralleta',
-      'Escribe una palabra por mensaje y te explota el celular de notificaciones.',
-      doubleTexter,
-      'seguidos sin pausa',
-      `${doubleTexter.maxConsecutiveMsgs}`,
-      '#08070d',
-      'linear-gradient(155deg, #22d3ee 0%, #3b82f6 100%)',
-      '#08070d'
-    );
-  }
-
-  // 9. El Stickerólogo
-  const stickerKing = [...members].sort((a, b) => b.stickerCount - a.stickerCount)[0];
-  if (stickerKing && stickerKing.stickerCount >= 4) {
-    pushAward(
-      'sticker-king',
-      3,
-      '🏷️',
-      'Stickerólogo',
-      'Tiene un sticker archivado para cada trauma, chisme y drama del grupo.',
-      stickerKing,
-      'stickers enviados',
-      `${fmtNum(stickerKing.stickerCount)}`,
-      '#08070d',
-      'linear-gradient(155deg, #a78bfa 0%, #22d3ee 100%)',
-      '#08070d'
-    );
-  }
-
-  // 10. El Borra-Todo
-  const deleter = [...members].sort((a, b) => b.deletedCount - a.deletedCount)[0];
-  if (deleter && deleter.deletedCount >= 2) {
-    pushAward(
-      'deleter',
-      3,
-      '🕵️',
-      'El Arrepentido',
-      'Escribe, entra en pánico y borra. Tranquilo, todos alcanzamos a ver la noti.',
-      deleter,
-      'msgs eliminados',
-      `${fmtNum(deleter.deletedCount)}`,
-      '#f5d0fe',
-      'linear-gradient(160deg, #18181b 0%, #701a75 75%, #09090b 100%)',
-      '#ffffff'
-    );
-  }
-
-  // 11. El Madrugador
-  const earlyBird = [...pool].sort((a, b) => b.morningPercent - a.morningPercent || b.morningMessages - a.morningMessages)[0];
-  if (earlyBird && earlyBird.morningMessages >= 4) {
-    pushAward(
-      'early-bird',
-      3,
-      '🌅',
-      'El Madrugador',
-      'Ya mandó "buenos días" y tres noticias cuando el resto ni apaga la alarma.',
-      earlyBird,
-      'entre 5am y 10am',
-      `${fmtNum(earlyBird.morningMessages)}`,
-      '#08070d',
-      'linear-gradient(155deg, #fde047 0%, #fb923c 100%)',
-      '#08070d'
-    );
-  }
-
-  // 12. El Encendedor
-  const starter = [...pool].sort((a, b) => b.conversationStarts - a.conversationStarts)[0];
-  if (starter && starter.conversationStarts >= 4) {
-    pushAward(
-      'firestarter',
-      3,
-      '🔥',
-      'El Encendedor',
-      'Cuando el grupo parece muerto, cae con un "oye, no van a creer lo que pasó".',
-      starter,
-      'charlas revividas',
-      `${fmtNum(starter.conversationStarts)}`,
-      '#ffffff',
-      'linear-gradient(160deg, #dc2626 0%, #ea580c 60%, #f59e0b 100%)',
-      '#ffffff'
-    );
-  } else {
-    const linker = [...members].sort((a, b) => b.linkCount - a.linkCount)[0];
-    if (linker && linker.linkCount >= 3) {
-      pushAward(
-        'linker',
-        3,
-        '🔗',
-        'El Curador',
-        'Mantiene vivo al grupo a base de reels, TikToks y links sospechosos.',
-        linker,
-        'links compartidos',
-        `${fmtNum(linker.linkCount)}`,
-        '#08070d',
-        'linear-gradient(155deg, #38bdf8 0%, #1ed760 100%)',
-        '#08070d'
-      );
+  for (const rankLimit of [0, 1]) {
+    for (const spec of remainingSpecs) {
+      if (usedAwards.has(spec.id) || awards.length >= targetTotalAwards) continue;
+      const trueRanked = [...spec.eligiblePool]
+        .filter(spec.valid)
+        .sort((a, b) => spec.score(b) - spec.score(a));
+      const candidates = trueRanked
+        .slice(0, rankLimit + 1)
+        .filter((m) => (winCount.get(m.name) ?? 0) < maxPerMember)
+        .sort((a, b) => {
+          const wa = winCount.get(a.name) ?? 0;
+          const wb = winCount.get(b.name) ?? 0;
+          if (wa !== wb) return wa - wb;
+          return spec.score(b) - spec.score(a);
+        });
+      if (candidates[0]) {
+        grantAward(spec, candidates[0]);
+      }
     }
   }
 
