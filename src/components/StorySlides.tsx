@@ -375,6 +375,27 @@ export function buildSlides(stats: GroupWrappedStats): SlideDefinition[] {
             </span>{' '}
             mandó {s.busiestDay.topSenderCount} mensajes ese día. Alguien no soltó el celular.
           </p>
+
+          {s.busiestDay.keywords.length > 0 && (
+            <div
+              className="animate-pop-in mt-6"
+              style={{ animationDelay: '280ms' }}
+            >
+              <p className="mb-2 text-[10px] font-extrabold uppercase tracking-[0.18em] text-black/60">
+                De qué se habló ese día
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {s.busiestDay.keywords.map((kw) => (
+                  <span
+                    key={kw}
+                    className="rounded-full bg-black px-3 py-1 text-xs font-extrabold text-[#facc15]"
+                  >
+                    #{kw}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <SlideBrand stats={s} ink="dark" />
@@ -496,7 +517,7 @@ export function buildSlides(stats: GroupWrappedStats): SlideDefinition[] {
               </p>
 
               <p
-                className="animate-pop-in mt-7 font-display text-[3.4rem] font-extrabold leading-none text-[#fde047]"
+                className="animate-pop-in mt-6 font-display text-[3.2rem] font-extrabold leading-none text-[#fde047]"
                 style={{ animationDelay: '200ms' }}
               >
                 <CountUp value={main.affinityScore} suffix="%" />
@@ -504,6 +525,25 @@ export function buildSlides(stats: GroupWrappedStats): SlideDefinition[] {
               <p className="mt-1 font-mono-data text-xs font-bold uppercase tracking-wider text-white/70">
                 afinidad · {fmtNum(main.interactions)} respuestas rápidas
               </p>
+
+              {s.coldestDuo && (
+                <div
+                  className="animate-pop-in mt-6 border-t border-white/20 pt-4 text-left"
+                  style={{ animationDelay: '280ms' }}
+                >
+                  <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-white/65">
+                    🧊 Pareja más fría del grupo
+                  </p>
+                  <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                    <p className="truncate font-display text-sm font-extrabold text-white">
+                      {shortName(s.coldestDuo.a, 12)} &amp; {shortName(s.coldestDuo.b, 12)}
+                    </p>
+                    <span className="shrink-0 font-mono-data text-[11px] font-bold text-white/75">
+                      {fmtNum(s.coldestDuo.interactions)} resp.
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
 
             <SlideBrand stats={s} />
@@ -638,11 +678,11 @@ export function buildSlides(stats: GroupWrappedStats): SlideDefinition[] {
     });
   }
 
-  // PALABRA #1
+  // PALABRA #1 + TOP CON CONTEO + QUIÉN LA DICE MÁS
   if (stats.topWords.length > 0) {
     slides.push({
       id: 'palabras',
-      label: 'Palabra #1',
+      label: 'Palabras',
       themeClass: 'theme-words',
       isDarkChrome: false,
       render: (s) => {
@@ -657,35 +697,161 @@ export function buildSlides(stats: GroupWrappedStats): SlideDefinition[] {
             </p>
 
             <div className="relative z-10 my-auto">
-              <h2 className="animate-pop-in font-display break-words text-[3.8rem] font-extrabold leading-[0.9] tracking-[-0.04em] text-black">
+              <h2 className="animate-pop-in font-display break-words text-[3.5rem] font-extrabold leading-[0.9] tracking-[-0.04em] text-black">
                 “{top.word}”
               </h2>
               <p
-                className="animate-pop-in mt-3 font-mono-data text-xl font-extrabold text-white"
+                className="animate-pop-in mt-2.5 font-mono-data text-lg font-extrabold text-white"
                 style={{ animationDelay: '100ms' }}
               >
                 <CountUp value={top.count} /> veces
               </p>
+              {s.topWordOwner && (
+                <p
+                  className="animate-pop-in mt-1 text-xs font-extrabold text-black/75"
+                  style={{ animationDelay: '140ms' }}
+                >
+                  {shortName(s.topWordOwner.sender, 14)} la dijo {fmtNum(s.topWordOwner.count)} veces
+                </p>
+              )}
 
               <div
-                className="animate-pop-in mt-9 flex flex-wrap gap-2"
-                style={{ animationDelay: '180ms' }}
+                className="animate-pop-in mt-7 flex flex-wrap gap-1.5"
+                style={{ animationDelay: '200ms' }}
               >
                 {rest.map((w) => (
                   <span
                     key={w.word}
-                    className="rounded-full bg-black/85 px-3.5 py-1.5 text-xs font-extrabold text-white"
+                    className="rounded-full bg-black/85 px-3 py-1.5 text-xs font-extrabold text-white"
                   >
-                    {w.word}
+                    {w.word}{' '}
+                    <span className="font-mono-data text-[10px] font-bold text-[#22d3ee]">
+                      {fmtNum(w.count)}
+                    </span>
                   </span>
                 ))}
               </div>
+
+              {s.topBigrams.length > 0 && (
+                <p
+                  className="animate-pop-in mt-5 text-[11px] font-bold text-black/75"
+                  style={{ animationDelay: '260ms' }}
+                >
+                  Frases: {s.topBigrams.slice(0, 3).map((b) => `“${b.word}”`).join(' · ')}
+                </p>
+              )}
             </div>
 
             <SlideBrand stats={s} ink="dark" />
           </div>
         );
       },
+    });
+  }
+
+  // TEMAS DEL AÑO
+  if (stats.topics.length >= 2) {
+    slides.push({
+      id: 'temas',
+      label: 'Temas',
+      themeClass: 'theme-topics',
+      isDarkChrome: true,
+      render: (s) => {
+        const maxT = Math.max(...s.topics.map((t) => t.sharePercent), 1);
+        return (
+          <div className="relative flex h-full flex-col">
+            <GraphicRings color="rgba(168,85,247,0.16)" />
+
+            <p className="relative z-10 animate-pop-in text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#c4b5fd]">
+              De qué hablan más
+            </p>
+            <h2 className="relative z-10 animate-pop-in font-display mt-1 text-3xl font-extrabold leading-[1.02] text-white">
+              Los temas oficiales de este grupo.
+            </h2>
+
+            <div className="relative z-10 my-auto space-y-4 pt-3">
+              {s.topics.map((t, i) => (
+                <div
+                  key={t.id}
+                  className="animate-pop-in"
+                  style={{ animationDelay: `${80 + i * 70}ms` }}
+                >
+                  <div className="mb-1 flex items-baseline justify-between gap-2">
+                    <span className="truncate font-display text-base font-extrabold text-white">
+                      {t.emoji} {t.label}
+                    </span>
+                    <span className="shrink-0 font-mono-data text-xs font-extrabold" style={{ color: t.color }}>
+                      {t.sharePercent}%
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/12">
+                    <div
+                      className="animate-grow-x h-full rounded-full"
+                      style={{
+                        width: `${Math.max(10, (t.sharePercent / maxT) * 100)}%`,
+                        backgroundColor: t.color,
+                        animationDelay: `${140 + i * 70}ms`,
+                      }}
+                    />
+                  </div>
+                  <p className="mt-1 text-[10px] font-bold text-white/55">
+                    {t.keywords.join(' · ')}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <SlideBrand stats={s} />
+          </div>
+        );
+      },
+    });
+  }
+
+  // TENDENCIAS Y CURIOSIDADES
+  if (stats.trends.length >= 2) {
+    slides.push({
+      id: 'tendencias',
+      label: 'Tendencias',
+      themeClass: 'theme-trends',
+      isDarkChrome: true,
+      render: (s) => (
+        <div className="relative flex h-full flex-col">
+          <GraphicStripe color="rgba(30,215,96,0.12)" />
+
+          <p className="relative z-10 animate-pop-in text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#1ed760]">
+            Tendencias del periodo
+          </p>
+          <h2 className="relative z-10 animate-pop-in font-display mt-1 text-3xl font-extrabold leading-[1.02] text-white">
+            Lo que cambió este año.
+          </h2>
+
+          <div className="relative z-10 my-auto space-y-3.5 pt-3">
+            {s.trends.slice(0, 5).map((tr, i) => (
+              <div
+                key={tr.id}
+                className="animate-pop-in flex items-start justify-between gap-3 border-b border-white/10 pb-3"
+                style={{ animationDelay: `${80 + i * 65}ms` }}
+              >
+                <div className="min-w-0">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-white/55">
+                    {tr.emoji} {tr.label}
+                  </p>
+                  <p className="mt-0.5 text-xs leading-snug text-white/75">{tr.detail}</p>
+                </div>
+                <span
+                  className="shrink-0 font-display text-lg font-extrabold leading-none"
+                  style={{ color: tr.accent }}
+                >
+                  {tr.value}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <SlideBrand stats={s} />
+        </div>
+      ),
     });
   }
 

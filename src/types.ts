@@ -146,6 +146,25 @@ export interface DuoStats {
   tagline: string;
 }
 
+export interface TopicStat {
+  id: string;
+  emoji: string;
+  label: string;
+  count: number;
+  sharePercent: number;
+  keywords: string[];
+  color: string;
+}
+
+export interface TrendInsight {
+  id: string;
+  emoji: string;
+  label: string;
+  value: string;
+  detail: string;
+  accent: string;
+}
+
 export interface HighlightDay {
   dateKey: string;
   label: string;
@@ -153,6 +172,7 @@ export interface HighlightDay {
   topSender: string;
   topSenderCount: number;
   topEmoji: string | null;
+  keywords: string[];
 }
 
 export interface GroupWrappedStats {
@@ -188,9 +208,16 @@ export interface GroupWrappedStats {
   members: MemberStats[];
   awards: AwardCard[];
   duos: DuoStats[];
+  allDuos: DuoStats[];
+  coldestDuo: DuoStats | null;
   topWords: WordStat[];
+  topWordOwner: { word: string; sender: string; count: number } | null;
   topBigrams: WordStat[];
   topEmojis: EmojiStat[];
+  topics: TopicStat[];
+  trends: TrendInsight[];
+  risingWord: { word: string; growthPct: number; recentCount: number } | null;
+  risingMember: { name: string; color: string; initials: string; deltaPts: number } | null;
   media: {
     stickers: number;
     audios: number;

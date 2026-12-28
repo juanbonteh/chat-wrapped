@@ -434,6 +434,89 @@ export function SummaryView({
           </div>
         </section>
 
+        {/* Topics, Trends & Duos ranking */}
+        {(stats.topics.length > 0 || stats.trends.length > 0 || stats.allDuos.length > 0) && (
+          <section className="mt-10 grid gap-4 md:grid-cols-3">
+            {stats.topics.length > 0 && (
+              <div className="surface-card rounded-2xl p-5">
+                <p className="mb-3 text-xs font-extrabold uppercase tracking-wider text-[#c4b5fd]">
+                  💬 Temas del año
+                </p>
+                <div className="space-y-3">
+                  {stats.topics.map((t) => (
+                    <div key={t.id}>
+                      <div className="flex items-baseline justify-between text-xs font-bold">
+                        <span>
+                          {t.emoji} {t.label}
+                        </span>
+                        <span className="font-mono-data" style={{ color: t.color }}>
+                          {t.sharePercent}%
+                        </span>
+                      </div>
+                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${t.sharePercent}%`, backgroundColor: t.color }}
+                        />
+                      </div>
+                      <p className="mt-0.5 text-[10px] text-white/50">{t.keywords.join(' · ')}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {stats.allDuos.length > 0 && (
+              <div className="surface-card rounded-2xl p-5">
+                <p className="mb-3 text-xs font-extrabold uppercase tracking-wider text-[#ff2d75]">
+                  💞 Ranking de parejas
+                </p>
+                <div className="space-y-2">
+                  {stats.allDuos.map((d, i) => (
+                    <div
+                      key={`${d.a}-${d.b}`}
+                      className="flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="truncate font-bold text-white/90">
+                        <span className="mr-1.5 font-mono-data text-[10px] text-white/45">
+                          #{i + 1}
+                        </span>
+                        {shortName(d.a, 9)} &amp; {shortName(d.b, 9)}
+                      </span>
+                      <span className="shrink-0 font-mono-data text-[10px] font-bold text-white/65">
+                        {fmtNum(d.interactions)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {stats.trends.length > 0 && (
+              <div className="surface-card rounded-2xl p-5">
+                <p className="mb-3 text-xs font-extrabold uppercase tracking-wider text-[#1ed760]">
+                  📈 Tendencias
+                </p>
+                <div className="space-y-2.5">
+                  {stats.trends.map((tr) => (
+                    <div key={tr.id} className="border-b border-white/8 pb-2 last:border-none last:pb-0">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-[11px] font-bold text-white/75">
+                          {tr.emoji} {tr.label}
+                        </span>
+                        <span className="font-mono-data text-xs font-extrabold" style={{ color: tr.accent }}>
+                          {tr.value}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[10px] text-white/55">{tr.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
         {/* Epic quote & Top words */}
         <section className="mt-10 grid gap-4 md:grid-cols-2">
           {stats.epicQuote && (

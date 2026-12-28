@@ -103,6 +103,14 @@
   background: linear-gradient(160deg, #09070f 0%, #1e1635 100%);
 }
 
+.theme-topics {
+  background: linear-gradient(160deg, #100822 0%, #2a1158 55%, #0c0618 100%);
+}
+
+.theme-trends {
+  background: linear-gradient(160deg, #0a0a0f 0%, #14261c 100%);
+}
+
 .theme-poster {
   background: linear-gradient(160deg, #07060b 0%, #121024 100%);
 }

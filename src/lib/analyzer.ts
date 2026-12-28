@@ -6,6 +6,8 @@ import type {
   MemberStats,
   ParsedChat,
   ParsedMessage,
+  TopicStat,
+  TrendInsight,
   WordStat,
 } from '../types';
 import {
@@ -24,6 +26,7 @@ import {
 } from './format';
 import { SPANISH_STOPWORDS } from './stopwords';
 import { extractEmojis } from './parser';
+import { WORD_TO_TOPIC } from './topics';
 
 function stripAccents(s: string): string {
   return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -171,10 +174,9 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
   const periodLabel = options.year === 'all' ? 'Todo el historial' : String(options.year);
   const dateRangeLabel = `${fmtDateShort(startDate)} — ${fmtDateShort(endDate)}`;
 
-  // Emojis y tokens que pertenecen a nombres de integrantes o al nombre del grupo
-  // (ej. "Gian 🐓" -> excluir 🐓 y "gian" de los rankings de emojis y palabras)
+  // Solo excluimos los emojis que pertenecen a nombres de integrantes o al nombre del grupo.
+  // Los nombres escritos dentro de los mensajes SÍ se cuentan en el top de palabras.
   const excludedEmojis = new Set<string>();
-  const excludedNameTokens = new Set<string>();
   const nameSources = [
     groupName,
     chat.groupName,
@@ -185,14 +187,6 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
     if (!src) continue;
     for (const e of extractEmojis(src)) {
       excludedEmojis.add(e);
-    }
-    const toks = src.match(TOKEN_RE);
-    if (toks) {
-      for (const t of toks) {
-        if (t.length >= 3 && src !== groupName && src !== chat.groupName) {
-          excludedNameTokens.add(stripAccents(t));
-        }
-      }
     }
   }
 
@@ -409,12 +403,7 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
         const meaningful: string[] = [];
         for (const rawTok of tokens) {
           const w = normalizeWord(rawTok);
-          if (
-            w.length < 3 ||
-            LAUGH_TOKEN_RE.test(w) ||
-            SPANISH_STOPWORDS.has(w) ||
-            excludedNameTokens.has(stripAccents(w))
-          ) {
+          if (w.length < 3 || LAUGH_TOKEN_RE.test(w) || SPANISH_STOPWORDS.has(w)) {
             continue;
           }
           globalWords.set(w, (globalWords.get(w) ?? 0) + 1);
@@ -625,12 +614,28 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
     m.weekendPercent = m.messageCount > 0 ? ((weekendByMember.get(m.name) ?? 0) / m.messageCount) * 100 : 0;
   }
 
-  // Top Dúos
-  const rawDuos = Array.from(pairStats.values()).sort((a, b) => b.count - a.count);
-  const maxDuoCount = rawDuos[0]?.count || 1;
-  const duos: DuoStats[] = rawDuos.slice(0, 4).map((p) => {
-    const medGap = median(p.gaps) ?? 300000;
-    const score = Math.min(99, Math.max(25, Math.round((p.count / maxDuoCount) * 85 + (medGap < 120000 ? 14 : 6))));
+  // Top Dúos + Pareja más fría (construir TODOS los pares entre miembros activos)
+  const allMemberNames = members.map((m) => m.name);
+  const allPairEntries: { a: string; b: string; count: number; gaps: number[] }[] = [];
+  for (let i = 0; i < allMemberNames.length; i++) {
+    for (let j = i + 1; j < allMemberNames.length; j++) {
+      const [p1, p2] = [allMemberNames[i], allMemberNames[j]].sort((x, y) => x.localeCompare(y));
+      const key = `${p1}|||${p2}`;
+      const existing = pairStats.get(key);
+      allPairEntries.push(existing ?? { a: p1, b: p2, count: 0, gaps: [] });
+    }
+  }
+  allPairEntries.sort((a, b) => b.count - a.count);
+  const maxDuoCount = allPairEntries[0]?.count || 1;
+  const allDuos: DuoStats[] = allPairEntries.map((p) => {
+    const medGap = p.gaps.length > 0 ? median(p.gaps) ?? 300000 : 0;
+    const score =
+      p.count === 0
+        ? 0
+        : Math.min(
+            99,
+            Math.max(8, Math.round((p.count / maxDuoCount) * 85 + (medGap < 120000 ? 14 : 6)))
+          );
     return {
       a: p.a,
       b: p.b,
@@ -641,9 +646,12 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
       interactions: p.count,
       medianGapMs: medGap,
       affinityScore: score,
-      tagline: getDuoTagline(score, medGap),
+      tagline: p.count === 0 ? '¿Siguen en el mismo grupo?' : getDuoTagline(score, medGap),
     };
   });
+  const duos: DuoStats[] = allDuos.filter((d) => d.interactions > 0).slice(0, 4);
+  const coldestDuo: DuoStats | null =
+    members.length >= 3 && allDuos.length >= 2 ? allDuos[allDuos.length - 1] : null;
 
   // Tiempos de respuesta (si las medianas empatan por debajo de 30 seg, desempatamos con el promedio)
   const minReplySamples = Math.max(3, Math.min(12, Math.floor(totalMessages * 0.005)));
@@ -1286,6 +1294,245 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
     .map(([word, count]) => ({ word, count }));
   const topEmojis = topEntries<EmojiStat>(globalEmojis, 10, 'emoji');
 
+  // Quién dice más la palabra #1
+  let topWordOwner: GroupWrappedStats['topWordOwner'] = null;
+  if (topWords[0]) {
+    const w = topWords[0].word;
+    let bestSender = '';
+    let bestCount = 0;
+    for (const acc of membersAcc.values()) {
+      const c = acc.words.get(w) ?? 0;
+      if (c > bestCount) {
+        bestCount = c;
+        bestSender = acc.name;
+      }
+    }
+    if (bestSender && bestCount > 0) {
+      topWordOwner = { word: w, sender: bestSender, count: bestCount };
+    }
+  }
+
+  // === TEMAS DEL AÑO (agrupados por clúster semántico en español) ===
+  const topicBuckets = new Map<
+    string,
+    { id: string; emoji: string; label: string; color: string; count: number; kw: Map<string, number> }
+  >();
+  for (const [w, count] of globalWords.entries()) {
+    const topic = WORD_TO_TOPIC.get(stripAccents(w));
+    if (!topic) continue;
+    let b = topicBuckets.get(topic.id);
+    if (!b) {
+      b = { id: topic.id, emoji: topic.emoji, label: topic.label, color: topic.color, count: 0, kw: new Map() };
+      topicBuckets.set(topic.id, b);
+    }
+    b.count += count;
+    b.kw.set(w, (b.kw.get(w) ?? 0) + count);
+  }
+  const totalTopicHits = Array.from(topicBuckets.values()).reduce((s, b) => s + b.count, 0) || 1;
+  const topics: TopicStat[] = Array.from(topicBuckets.values())
+    .filter((b) => b.count >= 5)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 5)
+    .map((b) => ({
+      id: b.id,
+      emoji: b.emoji,
+      label: b.label,
+      color: b.color,
+      count: b.count,
+      sharePercent: Math.round((b.count / totalTopicHits) * 100),
+      keywords: Array.from(b.kw.entries())
+        .sort((x, y) => y[1] - x[1])
+        .slice(0, 3)
+        .map(([k]) => k),
+    }));
+
+  // === PALABRAS CLAVE DEL DÍA RÉCORD (TF-IDF / pico frente al resto del año) ===
+  const busiestWordCounts = new Map<string, number>();
+  let busiestTotalWords = 0;
+  for (const m of msgs) {
+    if (m.dateKey !== busiestKey || !m.text) continue;
+    const toks = m.text.replace(URL_STRIP_RE, ' ').match(TOKEN_RE);
+    if (!toks) continue;
+    for (const rawTok of toks) {
+      const w = normalizeWord(rawTok);
+      if (w.length < 3 || LAUGH_TOKEN_RE.test(w) || SPANISH_STOPWORDS.has(w)) continue;
+      busiestWordCounts.set(w, (busiestWordCounts.get(w) ?? 0) + 1);
+      busiestTotalWords++;
+    }
+  }
+  const busiestKeywords = Array.from(busiestWordCounts.entries())
+    .filter(([, c]) => c >= 3)
+    .map(([word, count]) => {
+      const dayFreq = count / Math.max(1, busiestTotalWords);
+      const globalFreq = (globalWords.get(word) ?? count) / Math.max(1, totalWords);
+      const lift = dayFreq / Math.max(0.0001, globalFreq);
+      // Combinar frecuencia ese día + cuánto sobresale respecto al promedio del año
+      const score = count * Math.min(8, Math.pow(lift, 0.75));
+      return { word, count, lift, score };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4)
+    .map((x) => x.word);
+
+  // === TENDENCIAS (1ra mitad vs 2da mitad del periodo) ===
+  const trends: TrendInsight[] = [];
+  let risingWord: GroupWrappedStats['risingWord'] = null;
+  let risingMember: GroupWrappedStats['risingMember'] = null;
+
+  if (msgs.length >= 40 && totalActiveDays >= 10) {
+    const midTs = startDate + (endDate - startDate) / 2;
+    let firstHalfCount = 0;
+    let secondHalfCount = 0;
+    const mFirst = new Map<string, number>();
+    const mSecond = new Map<string, number>();
+    const wFirst = new Map<string, number>();
+    const wSecond = new Map<string, number>();
+    let wFirstTotal = 0;
+    let wSecondTotal = 0;
+    const topWordSet = new Set(topEntries<WordStat>(globalWords, 80, 'word').map((x) => x.word));
+
+    for (const m of msgs) {
+      const inSecond = m.timestamp >= midTs;
+      if (inSecond) {
+        secondHalfCount++;
+        mSecond.set(m.displaySender, (mSecond.get(m.displaySender) ?? 0) + 1);
+      } else {
+        firstHalfCount++;
+        mFirst.set(m.displaySender, (mFirst.get(m.displaySender) ?? 0) + 1);
+      }
+      if (m.text) {
+        const toks = m.text.replace(URL_STRIP_RE, ' ').match(TOKEN_RE);
+        if (toks) {
+          for (const rawTok of toks) {
+            const w = normalizeWord(rawTok);
+            if (!topWordSet.has(w)) continue;
+            if (inSecond) {
+              wSecond.set(w, (wSecond.get(w) ?? 0) + 1);
+              wSecondTotal++;
+            } else {
+              wFirst.set(w, (wFirst.get(w) ?? 0) + 1);
+              wFirstTotal++;
+            }
+          }
+        }
+      }
+    }
+
+    // 1. Evolución de volumen del grupo
+    if (firstHalfCount > 0) {
+      const growth = Math.round(((secondHalfCount - firstHalfCount) / firstHalfCount) * 100);
+      if (Math.abs(growth) >= 5) {
+        trends.push({
+          id: 'volume-growth',
+          emoji: growth > 0 ? '📈' : '📉',
+          label: 'Ritmo del grupo',
+          value: `${growth > 0 ? '+' : ''}${growth}%`,
+          detail:
+            growth > 0
+              ? 'Hablaron bastante más en la segunda mitad del periodo.'
+              : 'Bajaron las revoluciones en la segunda mitad del periodo.',
+          accent: growth > 0 ? '#1ed760' : '#ff2d75',
+        });
+      }
+    }
+
+    // 2. Palabra en tendencia (mayor salto relativo entre 1ra y 2da mitad)
+    let bestWordJump = 0;
+    for (const w of topWordSet) {
+      const c1 = wFirst.get(w) ?? 0;
+      const c2 = wSecond.get(w) ?? 0;
+      if (c2 < 15 || c1 + c2 < 25) continue;
+      const f1 = (c1 + 2) / Math.max(1, wFirstTotal);
+      const f2 = (c2 + 2) / Math.max(1, wSecondTotal);
+      const pct = Math.round(((f2 - f1) / f1) * 100);
+      if (pct > bestWordJump && pct >= 35) {
+        bestWordJump = pct;
+        risingWord = { word: w, growthPct: pct, recentCount: c2 };
+      }
+    }
+    if (risingWord) {
+      trends.push({
+        id: 'rising-word',
+        emoji: '🚀',
+        label: 'Palabra en tendencia',
+        value: `“${risingWord.word}”`,
+        detail: `Subió +${risingWord.growthPct}% en la segunda mitad (${fmtNum(risingWord.recentCount)} veces).`,
+        accent: '#facc15',
+      });
+    }
+
+    // 3. Comeback / quien más subió su % de participación
+    let bestDelta = 0;
+    for (const m of members) {
+      const s1 = ((mFirst.get(m.name) ?? 0) / Math.max(1, firstHalfCount)) * 100;
+      const s2 = ((mSecond.get(m.name) ?? 0) / Math.max(1, secondHalfCount)) * 100;
+      const delta = s2 - s1;
+      if (delta > bestDelta && delta >= 1.2) {
+        bestDelta = delta;
+        risingMember = {
+          name: m.name,
+          color: m.color,
+          initials: m.initials,
+          deltaPts: +delta.toFixed(1),
+        };
+      }
+    }
+    if (risingMember) {
+      trends.push({
+        id: 'rising-member',
+        emoji: '⚡',
+        label: 'Mayor comeback',
+        value: shortName(risingMember.name, 14),
+        detail: `Subió +${risingMember.deltaPts} pts su participación hacia el final.`,
+        accent: '#22d3ee',
+      });
+    }
+  }
+
+  // 4. Fin de semana vs Entre semana
+  const wkndTotal = dowCounts[0] + dowCounts[5] + dowCounts[6];
+  const wkndPct = Math.round((wkndTotal / totalMessages) * 100);
+  trends.push({
+    id: 'weekend-ratio',
+    emoji: wkndPct >= 46 ? '🍻' : '💼',
+    label: 'Vie–Dom vs Lun–Jue',
+    value: `${wkndPct}% finde`,
+    detail:
+      wkndPct >= 46
+        ? 'Son oficialmente un grupo de fin de semana.'
+        : 'El grueso del chisme pasa de lunes a jueves.',
+    accent: '#c084fc',
+  });
+
+  // 5. Mes pico vs mes más tranquilo
+  const activeMonths = monthlyCounts.filter((m) => m.count > 0);
+  if (activeMonths.length >= 3) {
+    const quietMonth = activeMonths.reduce((a, b) => (b.count < a.count ? b : a));
+    const ratio = (peakMonthObj.count / Math.max(1, quietMonth.count)).toFixed(1);
+    trends.push({
+      id: 'month-swing',
+      emoji: '🌊',
+      label: 'Pico vs calma',
+      value: `${ratio}×`,
+      detail: `${peakMonthObj.label} tuvo ${ratio}× más mensajes que ${quietMonth.label}.`,
+      accent: '#fb923c',
+    });
+  }
+
+  // 6. Hora más muerta del grupo
+  let deadHour = 0;
+  for (let h = 1; h < 24; h++) {
+    if (hourCounts[h] < hourCounts[deadHour]) deadHour = h;
+  }
+  trends.push({
+    id: 'dead-hour',
+    emoji: '😴',
+    label: 'Hora muerta oficial',
+    value: fmtHour(deadHour),
+    detail: `Solo ${fmtNum(hourCounts[deadHour])} mensajes en todo el periodo a esa hora.`,
+    accent: '#94a3b8',
+  });
+
   const epicQuote = epicQuoteCandidate
     ? {
         sender: epicQuoteCandidate.sender,
@@ -1327,14 +1574,22 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
       topSender: busiestTopSender ? busiestTopSender[0] : members[0].name,
       topSenderCount: busiestTopSender ? busiestTopSender[1] : 0,
       topEmoji: busiestTopEmoji ? busiestTopEmoji[0] : null,
+      keywords: busiestKeywords,
     },
     quietestStretchDays,
     members,
     awards,
     duos,
+    allDuos,
+    coldestDuo,
     topWords,
+    topWordOwner,
     topBigrams,
     topEmojis,
+    topics,
+    trends,
+    risingWord,
+    risingMember,
     media,
     fastestReplier,
     slowestReplier,
