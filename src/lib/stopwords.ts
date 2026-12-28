@@ -52,9 +52,9 @@ export const SPANISH_STOPWORDS = new Set([
   'the', 'and', 'for', 'that', 'this', 'with', 'you', 'your', 'not', 'but', 'from', 'are', 'was',
   'have', 'has', 'had', 'its', 'just', 'like', 'yes', 'yeah', 'yep', 'nah', 'nope', 'bro',
   // Ruido de exportación WhatsApp
-  'multimedia', 'omitido', 'omitida', 'omitted', 'media', 'imagen', 'image', 'sticker',
+  'multimedia', 'omitido', 'omitida', 'omitió', 'omitio', 'omitieron', 'omitted', 'media', 'imagen', 'image', 'sticker',
   'audio', 'video', 'gif', 'documento', 'document', 'ubicacion', 'ubicación', 'location',
-  'mensaje', 'message', 'eliminado', 'eliminaste', 'deleted', 'edito', 'editó', 'edited',
+  'mensaje', 'message', 'eliminado', 'eliminada', 'eliminaste', 'deleted', 'edito', 'editó', 'editado', 'editada', 'edited',
   'esperando', 'waiting', 'https', 'http', 'www', 'com', 'net', 'org', 'youtu', 'youtube',
   'instagram', 'tiktok', 'twitter', 'null', 'undefined', 'adjunto', 'attached', 'archivo',
   'file', 'opus', 'webp', 'jpg', 'jpeg', 'png', 'mp4', 'pdf',
