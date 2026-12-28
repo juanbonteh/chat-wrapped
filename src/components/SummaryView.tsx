@@ -27,105 +27,84 @@ interface SummaryViewProps {
 }
 
 function MemberCard({ member, stats }: { member: MemberStats; stats: GroupWrappedStats }) {
-  const mainBadge = member.badges[0];
+  const arch = member.archetype;
+  const isLight = arch.fg === '#08070d';
+  const muted = isLight ? 'text-black/65' : 'text-white/65';
+  const subtleBg = isLight ? 'bg-black/10' : 'bg-white/10';
+  const borderCol = isLight ? 'border-black/15' : 'border-white/15';
+
   return (
     <div
-      className="noise-overlay relative flex aspect-[9/16] w-full max-w-[340px] flex-col overflow-hidden rounded-[28px] border border-white/15 p-6 text-white shadow-2xl"
+      className="noise-overlay relative flex aspect-[9/16] w-full max-w-[340px] flex-col overflow-hidden rounded-[28px] p-6 shadow-2xl"
       style={{
-        background: `radial-gradient(circle at 18% 12%, ${member.color} 0%, transparent 50%), radial-gradient(circle at 85% 88%, #8b5cf6 0%, transparent 52%), #090710`,
+        background: arch.bg,
+        color: arch.fg,
       }}
     >
-      <div className="relative z-10 flex items-center justify-between">
-        <span className="rounded-full bg-black/40 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.14em] text-white/90">
-          #{member.rank} del grupo
-        </span>
-        <span className="font-mono-data text-[10px] font-bold text-white/75">
-          {stats.periodLabel}
-        </span>
+      {/* Decorative ring */}
+      <div
+        className="pointer-events-none absolute -right-20 -top-20 h-56 w-56 rounded-full border-[22px]"
+        style={{ borderColor: isLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.1)' }}
+      />
+
+      <div className="relative z-10 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-[0.16em]">
+        <span className={`rounded-full px-2.5 py-1 ${subtleBg}`}>#{member.rank} del grupo</span>
+        <span className={`font-mono-data ${muted}`}>{stats.periodLabel}</span>
       </div>
 
-      <div className="relative z-10 mt-6 flex flex-col items-center text-center">
-        <Avatar initials={member.initials} color={member.color} size="xl" ring />
-        <h3 className="font-display mt-3 text-2xl font-extrabold leading-tight break-words max-w-full">
-          {member.name}
+      <div className="relative z-10 my-auto">
+        <div className="text-[3.8rem] leading-none mb-3">{arch.emoji}</div>
+        <p className={`text-[11px] font-extrabold uppercase tracking-[0.18em] ${muted}`}>
+          {arch.title}
+        </p>
+        <h3 className="font-display mt-1 text-[2.2rem] font-extrabold leading-[0.95] tracking-[-0.03em] break-words">
+          {shortName(member.name, 18)}
         </h3>
-        {mainBadge && (
-          <span
-            className="mt-2 inline-flex items-center gap-1 rounded-full bg-black/45 px-3 py-1 text-xs font-extrabold"
-            style={{ color: mainBadge.accent }}
-          >
-            {mainBadge.emoji} {mainBadge.title}
-          </span>
-        )}
-      </div>
+        <p className="mt-3 text-sm font-semibold leading-snug opacity-85">
+          “{arch.roast}”
+        </p>
 
-      <div className="relative z-10 my-auto space-y-2.5 pt-4">
-        <div className="grid grid-cols-2 gap-2">
-          <div className="rounded-2xl bg-black/40 p-3 text-center border border-white/10">
-            <p className="font-display text-2xl font-extrabold" style={{ color: member.color }}>
-              {fmtNum(member.messageCount)}
-            </p>
-            <p className="text-[10px] font-bold uppercase text-white/65">mensajes</p>
+        <div className={`mt-6 border-t pt-4 ${borderCol}`}>
+          <div className="flex items-baseline justify-between">
+            <div>
+              <p className="font-display text-3xl font-extrabold leading-none">{arch.proofValue}</p>
+              <p className={`mt-1 text-[10px] font-bold uppercase tracking-wider ${muted}`}>
+                {arch.proofLabel}
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="font-mono-data text-lg font-extrabold leading-none">
+                {fmtNum(member.messageCount)}
+              </p>
+              <p className={`mt-1 text-[10px] font-bold uppercase tracking-wider ${muted}`}>
+                msgs ({Math.round(member.sharePercent)}%)
+              </p>
+            </div>
           </div>
-          <div className="rounded-2xl bg-black/40 p-3 text-center border border-white/10">
-            <p className="font-display text-2xl font-extrabold text-white">
-              {member.sharePercent.toFixed(1)}%
-            </p>
-            <p className="text-[10px] font-bold uppercase text-white/65">del chat</p>
-          </div>
-        </div>
 
-        <div className="grid grid-cols-2 gap-2 text-left">
-          <div className="rounded-xl bg-black/35 px-3 py-2 border border-white/10">
-            <p className="text-[9px] font-bold uppercase text-white/55">Emoji firma</p>
-            <p className="mt-0.5 text-lg leading-tight">
-              {member.topEmoji ? (
-                <>
-                  {member.topEmoji.emoji}{' '}
-                  <span className="font-mono-data text-[10px] text-white/65">
-                    ×{member.topEmoji.count}
-                  </span>
-                </>
-              ) : (
-                '—'
-              )}
-            </p>
-          </div>
-          <div className="rounded-xl bg-black/35 px-3 py-2 border border-white/10">
-            <p className="text-[9px] font-bold uppercase text-white/55">Palabra top</p>
-            <p className="mt-0.5 truncate font-display text-sm font-extrabold text-[#facc15]">
-              {member.topWord ? member.topWord.word : '—'}
-            </p>
-          </div>
-          <div className="rounded-xl bg-black/35 px-3 py-2 border border-white/10">
-            <p className="text-[9px] font-bold uppercase text-white/55">Hora pico</p>
-            <p className="mt-0.5 font-mono-data text-xs font-bold text-white">
-              {fmtHour(member.peakHour)}
-            </p>
-          </div>
-          <div className="rounded-xl bg-black/35 px-3 py-2 border border-white/10">
-            <p className="text-[9px] font-bold uppercase text-white/55">Responde en</p>
-            <p className="mt-0.5 font-mono-data text-xs font-bold text-white">
-              {member.medianReplyMs !== null ? fmtDurationMs(member.medianReplyMs) : '—'}
-            </p>
-          </div>
-        </div>
-
-        {member.bestPartner && (
-          <div className="flex items-center justify-between rounded-xl bg-black/35 px-3 py-2 border border-white/10">
-            <span className="text-[10px] font-bold uppercase text-white/60">Mejor dupla</span>
-            <span className="truncate pl-2 text-xs font-extrabold text-white">
-              {shortName(member.bestPartner.name, 14)} ({member.bestPartner.percent}%)
+          <div className="mt-4 flex flex-wrap gap-1.5 text-[10px] font-extrabold">
+            {member.topEmoji && (
+              <span className={`rounded-full px-2.5 py-1 ${subtleBg}`}>
+                Emoji {member.topEmoji.emoji}
+              </span>
+            )}
+            {member.topWord && (
+              <span className={`rounded-full px-2.5 py-1 ${subtleBg}`}>
+                “{member.topWord.word}”
+              </span>
+            )}
+            <span className={`rounded-full px-2.5 py-1 ${subtleBg}`}>
+              Pico {fmtHour(member.peakHour)}
             </span>
           </div>
-        )}
+        </div>
       </div>
 
-      <div className="relative z-10 mt-auto flex items-center justify-between pt-3 text-[9px] font-bold uppercase tracking-[0.14em] text-white/60">
+      <div className={`relative z-10 mt-auto flex items-center justify-between pt-3 text-[9px] font-extrabold uppercase tracking-[0.16em] ${muted}`}>
         <span className="truncate pr-2">{stats.groupName}</span>
-        <span className="inline-flex shrink-0 items-center gap-1 text-white/80">
-          <Sparkles className="h-3 w-3 text-[#1ed760]" />
-          Chat Wrapped
+        <span className="inline-flex shrink-0 items-center gap-1 opacity-90">
+          <Sparkles className="h-3 w-3" />
+          Wrapped
         </span>
       </div>
     </div>
@@ -236,22 +215,22 @@ export function SummaryView({
 
         {/* Big KPIs */}
         <section className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="glass-card rounded-2xl p-4">
+          <div className="surface-card rounded-2xl p-4">
             <MessageCircle className="mb-1.5 h-4 w-4 text-[#1ed760]" />
             <p className="font-display text-2xl font-extrabold">{fmtNum(stats.totalMessages)}</p>
             <p className="text-[11px] font-semibold text-white/60">Mensajes totales</p>
           </div>
-          <div className="glass-card rounded-2xl p-4">
+          <div className="surface-card rounded-2xl p-4">
             <Flame className="mb-1.5 h-4 w-4 text-[#facc15]" />
             <p className="font-display text-2xl font-extrabold">{stats.longestGroupStreak} días</p>
             <p className="text-[11px] font-semibold text-white/60">Racha más larga</p>
           </div>
-          <div className="glass-card rounded-2xl p-4">
-            <Clock className="mb-1.5 h-4 w-4 text-[#ff3d81]" />
+          <div className="surface-card rounded-2xl p-4">
+            <Clock className="mb-1.5 h-4 w-4 text-[#ff2d75]" />
             <p className="font-display text-2xl font-extrabold">{stats.peakHourLabel}</p>
             <p className="text-[11px] font-semibold text-white/60">Hora pico ({stats.peakDayName})</p>
           </div>
-          <div className="glass-card rounded-2xl p-4">
+          <div className="surface-card rounded-2xl p-4">
             <Trophy className="mb-1.5 h-4 w-4 text-[#22d3ee]" />
             <p className="font-display text-2xl font-extrabold">{fmtNum(stats.totalWords)}</p>
             <p className="text-[11px] font-semibold text-white/60">Palabras escritas</p>
@@ -298,19 +277,22 @@ export function SummaryView({
                 </div>
 
                 {/* Member badges */}
-                {selectedMember.badges.length > 0 && (
-                  <div className="mt-5 flex flex-wrap gap-2">
-                    {selectedMember.badges.map((b) => (
-                      <span
-                        key={b.id}
-                        className="rounded-xl border border-white/10 bg-black/35 px-3 py-1.5 text-xs font-bold"
-                        style={{ color: b.accent }}
-                      >
-                        {b.emoji} {b.title} · {b.statValue}
-                      </span>
-                    ))}
-                  </div>
-                )}
+                <div className="mt-5 flex flex-wrap gap-2">
+                  <span
+                    className="rounded-xl px-3 py-1.5 text-xs font-extrabold"
+                    style={{ background: selectedMember.archetype.bg, color: selectedMember.archetype.fg }}
+                  >
+                    {selectedMember.archetype.emoji} {selectedMember.archetype.title}
+                  </span>
+                  {selectedMember.badges.map((b) => (
+                    <span
+                      key={b.id}
+                      className="rounded-xl border border-white/15 bg-white/8 px-3 py-1.5 text-xs font-bold text-white"
+                    >
+                      {b.emoji} {b.title} · {b.statValue}
+                    </span>
+                  ))}
+                </div>
 
                 <div className="mt-6 flex flex-wrap gap-2.5">
                   <button
@@ -353,41 +335,50 @@ export function SummaryView({
 
         {/* Awards Grid */}
         <section className="mt-10">
-          <h2 className="font-display mb-4 text-2xl font-extrabold">🏆 Todos los premios</h2>
+          <h2 className="font-display mb-4 text-2xl font-extrabold">🏆 Premios oficiales</h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {stats.awards.map((a) => (
-              <div key={a.id} className="glass-card flex flex-col justify-between rounded-2xl p-4">
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-3xl leading-none">{a.emoji}</span>
-                    <span
-                      className="rounded-full bg-black/40 px-2.5 py-0.5 font-mono-data text-[10px] font-bold"
-                      style={{ color: a.accent }}
-                    >
-                      {a.statValue}
-                    </span>
+            {stats.awards.map((a) => {
+              const isLight = a.fg === '#08070d';
+              return (
+                <div
+                  key={a.id}
+                  className="flex flex-col justify-between rounded-2xl p-5 shadow-lg"
+                  style={{ background: a.bg, color: a.fg }}
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-3xl leading-none">{a.emoji}</span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 font-mono-data text-[10px] font-extrabold ${
+                          isLight ? 'bg-black/15' : 'bg-white/15'
+                        }`}
+                      >
+                        {a.statValue}
+                      </span>
+                    </div>
+                    <p className="font-display mt-3 text-xs font-extrabold uppercase tracking-[0.16em] opacity-75">
+                      {a.title}
+                    </p>
+                    <p className="font-display mt-0.5 text-xl font-extrabold leading-tight">
+                      {shortName(a.winner, 18)}
+                    </p>
+                    <p className="mt-2 text-xs font-semibold leading-relaxed opacity-85">
+                      {a.roast}
+                    </p>
                   </div>
-                  <p
-                    className="font-display mt-3 text-base font-extrabold uppercase tracking-wide"
-                    style={{ color: a.accent }}
-                  >
-                    {a.title}
+                  <p className="mt-3 text-[10px] font-extrabold uppercase tracking-wider opacity-60">
+                    {a.statLabel}
                   </p>
-                  <p className="text-sm font-extrabold text-white">{a.winner}</p>
-                  <p className="mt-1.5 text-xs leading-relaxed text-white/70">{a.roast}</p>
                 </div>
-                <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-white/45">
-                  {a.statLabel}
-                </p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
 
         {/* Leaderboard */}
         <section className="mt-10">
           <h2 className="font-display mb-4 text-2xl font-extrabold">📊 Tabla completa</h2>
-          <div className="glass-card overflow-x-auto rounded-2xl">
+          <div className="surface-card overflow-x-auto rounded-2xl">
             <table className="w-full min-w-[540px] text-left text-xs">
               <thead className="border-b border-white/10 text-[10px] font-bold uppercase tracking-wider text-white/55">
                 <tr>
@@ -412,7 +403,12 @@ export function SummaryView({
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2.5">
                         <Avatar initials={m.initials} color={m.color} size="sm" />
-                        <span className="font-bold text-white">{m.name}</span>
+                        <div>
+                          <p className="font-bold text-white leading-tight">{m.name}</p>
+                          <p className="text-[10px] font-semibold text-white/55">
+                            {m.archetype.emoji} {m.archetype.title}
+                          </p>
+                        </div>
                       </div>
                     </td>
                     <td className="px-4 py-3 text-right font-mono-data font-bold">
@@ -441,7 +437,7 @@ export function SummaryView({
         {/* Epic quote & Top words */}
         <section className="mt-10 grid gap-4 md:grid-cols-2">
           {stats.epicQuote && (
-            <div className="glass-card rounded-2xl p-5">
+            <div className="surface-card rounded-2xl p-5">
               <div className="mb-3 flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#facc15]">
                 <Quote className="h-4 w-4" />
                 El testamento del año
@@ -458,7 +454,7 @@ export function SummaryView({
             </div>
           )}
 
-          <div className="glass-card rounded-2xl p-5">
+          <div className="surface-card rounded-2xl p-5">
             <p className="mb-3 text-xs font-extrabold uppercase tracking-wider text-[#1ed760]">
               Top palabras y emojis
             </p>

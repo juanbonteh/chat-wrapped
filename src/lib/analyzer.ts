@@ -560,9 +560,32 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
       bestPartner,
       longestAbsenceDays: computeLongestAbsence(sortedMemberDates),
       hourDistribution: acc.hourDist,
+      weekendPercent: 0,
+      archetype: {
+        id: 'placeholder',
+        emoji: '✨',
+        title: 'El Clásico',
+        roast: 'Pieza clave para que este grupo funcione.',
+        proofLabel: 'mensajes',
+        proofValue: fmtNum(acc.messageCount),
+        bg: '#12101c',
+        fg: '#ffffff',
+        accent: colorMap.get(acc.name)!,
+      },
       badges: [],
     };
   });
+
+  // Calcular % de fin de semana real por miembro
+  const weekendByMember = new Map<string, number>();
+  for (const m of msgs) {
+    if (m.dayOfWeek === 0 || m.dayOfWeek === 6 || m.dayOfWeek === 5) {
+      weekendByMember.set(m.displaySender, (weekendByMember.get(m.displaySender) ?? 0) + 1);
+    }
+  }
+  for (const m of members) {
+    m.weekendPercent = m.messageCount > 0 ? ((weekendByMember.get(m.name) ?? 0) / m.messageCount) * 100 : 0;
+  }
 
   // Top Dúos
   const rawDuos = Array.from(pairStats.values()).sort((a, b) => b.count - a.count);
@@ -608,7 +631,9 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
     winner: MemberStats,
     statLabel: string,
     statValue: string,
-    accent: string
+    accent: string,
+    bg: string,
+    fg: string
   ) => {
     const card: AwardCard = {
       id,
@@ -622,6 +647,8 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
       statLabel,
       statValue,
       accent,
+      bg,
+      fg,
     };
     awards.push(card);
     winner.badges.push(card);
@@ -634,11 +661,13 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
       1,
       '👑',
       'Protagonista',
-      'Si el grupo fuera una serie, claramente cobraría más que el resto.',
+      'Si el grupo fuera una serie, claramente cobraría el doble que el resto.',
       members[0],
-      'del chat',
+      'de todo el chat',
       `${Math.round(members[0].sharePercent)}%`,
-      '#facc15'
+      '#08070d',
+      'linear-gradient(155deg, #facc15 0%, #ff8c00 100%)',
+      '#08070d'
     );
   }
 
@@ -650,15 +679,17 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
       1,
       '🦉',
       'El Vampiro',
-      'El sol le da alergia. Sus mejores ideas salen a las 3 de la mañana.',
+      'El sol le da alergia. Sus mejores ideas y chismes nacen después de medianoche.',
       vampire,
       'entre 12am y 5am',
-      `${fmtNum(vampire.nightMessages)} msgs`,
-      '#a855f7'
+      `${fmtNum(vampire.nightMessages)}`,
+      '#d8b4fe',
+      'linear-gradient(160deg, #1b0b3b 0%, #6d28d9 62%, #0a0616 100%)',
+      '#ffffff'
     );
   }
 
-  // 3. El Fantasma (el menos activo con presencia real)
+  // 3. El Fantasma
   if (members.length >= 3) {
     const ghost = [...members].sort((a, b) => a.messageCount - b.messageCount)[0];
     if (ghost && ghost.name !== members[0].name) {
@@ -667,11 +698,13 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
         1,
         '👻',
         'El Fantasma',
-        'Lee los 200 mensajes en silencio y contesta tres días después con un sticker.',
+        'Lee los 200 mensajes en silencio y contesta tres días después como si nada.',
         ghost,
-        ghost.longestAbsenceDays >= 7 ? 'desaparición récord' : 'participación',
-        ghost.longestAbsenceDays >= 7 ? `${ghost.longestAbsenceDays} días` : `${fmtNum(ghost.messageCount)} msgs`,
-        '#94a3b8'
+        ghost.longestAbsenceDays >= 7 ? 'días desaparecido' : 'mensajes en total',
+        ghost.longestAbsenceDays >= 7 ? `${ghost.longestAbsenceDays}` : `${fmtNum(ghost.messageCount)}`,
+        '#cbd5e1',
+        'linear-gradient(160deg, #0f172a 0%, #334155 60%, #090d16 100%)',
+        '#ffffff'
       );
     }
   }
@@ -684,15 +717,17 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
       1,
       '🔪',
       'Mata-Charlas',
-      'Manda un mensaje y el grupo entero decide que es momento de dormir.',
+      'Manda un mensaje y el grupo entero decide que es momento de desconectarse.',
       killer,
       'silencios de +4h',
-      `${fmtNum(killer.conversationKills)} veces`,
-      '#ff3d81'
+      `${fmtNum(killer.conversationKills)}`,
+      '#08070d',
+      'linear-gradient(155deg, #ff2d75 0%, #ff5c39 100%)',
+      '#08070d'
     );
   }
 
-  // 5. El Comediante (quien más risas provoca)
+  // 5. El Comediante
   const comedian = [...pool].sort((a, b) => b.laughterReceived - a.laughterReceived)[0];
   if (comedian && comedian.laughterReceived >= 3) {
     pushAward(
@@ -700,11 +735,13 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
       2,
       '😂',
       'El Comediante',
-      'Se merece sueldo por mantener la comedia de este grupo viva.',
+      'Merece sueldo fijo por sostener el humor de este grupo todo el año.',
       comedian,
       'risas provocadas',
-      `${fmtNum(comedian.laughterReceived)} veces`,
-      '#facc15'
+      `${fmtNum(comedian.laughterReceived)}`,
+      '#08070d',
+      'linear-gradient(155deg, #1ed760 0%, #a3e635 100%)',
+      '#08070d'
     );
   } else {
     const laugher = [...pool].sort((a, b) => b.laughterGiven - a.laughterGiven)[0];
@@ -718,7 +755,9 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
         laugher,
         'risas enviadas',
         `${fmtNum(laugher.laughterGiven)}`,
-        '#facc15'
+        '#08070d',
+        'linear-gradient(155deg, #1ed760 0%, #a3e635 100%)',
+        '#08070d'
       );
     }
   }
@@ -731,11 +770,13 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
       2,
       '🎙️',
       'El Podcaster',
-      'Alérgico al teclado. Si no dura 4 minutos, no cuenta.',
+      'Alérgico al teclado. Si el audio no dura mínimo tres minutos, no cuenta.',
       podcaster,
       'notas de voz',
-      `${fmtNum(podcaster.audioCount)} audios`,
-      '#ff6b2b'
+      `${fmtNum(podcaster.audioCount)}`,
+      '#ffffff',
+      'linear-gradient(160deg, #ff5500 0%, #b91c1c 100%)',
+      '#ffffff'
     );
   }
 
@@ -745,17 +786,19 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
     pushAward(
       'novelist',
       2,
-      '🧱',
+      '📜',
       'El Novelista',
-      '¿Un "sí" o un "no"? No conoce esas palabras. Manda testamentos.',
+      '¿Un "sí" o un "no"? Jamás. Cada opinión suya viene con prólogo y epílogo.',
       novelist,
       'palabras por msg',
       `${novelist.avgWordsPerMsg.toFixed(1)}`,
-      '#fb7185'
+      '#08070d',
+      'linear-gradient(155deg, #fb7185 0%, #f472b6 55%, #fde047 100%)',
+      '#08070d'
     );
   }
 
-  // 8. Metralleta (doble-texto / ráfagas)
+  // 8. Metralleta
   const doubleTexter = [...pool].sort((a, b) => b.maxConsecutiveMsgs - a.maxConsecutiveMsgs)[0];
   if (doubleTexter && doubleTexter.maxConsecutiveMsgs >= 5) {
     pushAward(
@@ -763,11 +806,13 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
       2,
       '⚡',
       'Metralleta',
-      'Escribe 1 mensaje por palabra y te deja 18 notificaciones seguidas.',
+      'Escribe una palabra por mensaje y te explota el celular de notificaciones.',
       doubleTexter,
-      'racha sin respuesta',
-      `${doubleTexter.maxConsecutiveMsgs} seguidos`,
-      '#22d3ee'
+      'seguidos sin pausa',
+      `${doubleTexter.maxConsecutiveMsgs}`,
+      '#08070d',
+      'linear-gradient(155deg, #22d3ee 0%, #3b82f6 100%)',
+      '#08070d'
     );
   }
 
@@ -779,11 +824,13 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
       3,
       '🏷️',
       'Stickerólogo',
-      'Tiene un sticker para cada trauma, chisme y estado de ánimo.',
+      'Tiene un sticker archivado para cada trauma, chisme y drama del grupo.',
       stickerKing,
       'stickers enviados',
       `${fmtNum(stickerKing.stickerCount)}`,
-      '#1ed760'
+      '#08070d',
+      'linear-gradient(155deg, #a78bfa 0%, #22d3ee 100%)',
+      '#08070d'
     );
   }
 
@@ -795,11 +842,13 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
       3,
       '🕵️',
       'El Arrepentido',
-      'Escribe, se arrepiente y borra. Todos vimos la notificación igual.',
+      'Escribe, entra en pánico y borra. Tranquilo, todos alcanzamos a ver la noti.',
       deleter,
       'msgs eliminados',
       `${fmtNum(deleter.deletedCount)}`,
-      '#c084fc'
+      '#f5d0fe',
+      'linear-gradient(160deg, #18181b 0%, #701a75 75%, #09090b 100%)',
+      '#ffffff'
     );
   }
 
@@ -813,13 +862,15 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
       'El Madrugador',
       'Ya mandó "buenos días" y tres noticias cuando el resto ni apaga la alarma.',
       earlyBird,
-      'de 5am a 10am',
-      `${fmtNum(earlyBird.morningMessages)} msgs`,
-      '#fbbf24'
+      'entre 5am y 10am',
+      `${fmtNum(earlyBird.morningMessages)}`,
+      '#08070d',
+      'linear-gradient(155deg, #fde047 0%, #fb923c 100%)',
+      '#08070d'
     );
   }
 
-  // 12. El Encendedor / Bot de Links
+  // 12. El Encendedor
   const starter = [...pool].sort((a, b) => b.conversationStarts - a.conversationStarts)[0];
   if (starter && starter.conversationStarts >= 4) {
     pushAward(
@@ -827,11 +878,13 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
       3,
       '🔥',
       'El Encendedor',
-      'Cuando el grupo parece muerto, siempre aparece con un "oye, no van a creer".',
+      'Cuando el grupo parece muerto, cae con un "oye, no van a creer lo que pasó".',
       starter,
       'charlas revividas',
-      `${fmtNum(starter.conversationStarts)} veces`,
-      '#fb923c'
+      `${fmtNum(starter.conversationStarts)}`,
+      '#ffffff',
+      'linear-gradient(160deg, #dc2626 0%, #ea580c 60%, #f59e0b 100%)',
+      '#ffffff'
     );
   } else {
     const linker = [...members].sort((a, b) => b.linkCount - a.linkCount)[0];
@@ -841,13 +894,272 @@ export function analyzeChat(chat: ParsedChat, options: AnalyzeOptions): GroupWra
         3,
         '🔗',
         'El Curador',
-        'Mantiene el grupo alimentado a base de reels, TikToks y links sospechosos.',
+        'Mantiene vivo al grupo a base de reels, TikToks y links sospechosos.',
         linker,
         'links compartidos',
         `${fmtNum(linker.linkCount)}`,
-        '#38bdf8'
+        '#08070d',
+        'linear-gradient(155deg, #38bdf8 0%, #1ed760 100%)',
+        '#08070d'
       );
     }
+  }
+
+  // === ASIGNAR UN ARQUETIPO ÚNICO A CADA INTEGRANTE ===
+  const usedArchetypes = new Set<string>();
+  const archetypeCatalog: {
+    id: string;
+    emoji: string;
+    title: string;
+    roast: string;
+    score: (m: MemberStats) => number;
+    proof: (m: MemberStats) => { label: string; value: string };
+    bg: string;
+    fg: string;
+    accent: string;
+  }[] = [
+    {
+      id: 'arch-main',
+      emoji: '👑',
+      title: 'El Protagonista',
+      roast: 'El algoritmo de este grupo gira alrededor suyo.',
+      score: (m) => (m.rank === 1 ? 1000 : 0),
+      proof: (m) => ({ label: 'del grupo', value: `${Math.round(m.sharePercent)}%` }),
+      bg: 'linear-gradient(155deg, #facc15 0%, #ff7a00 100%)',
+      fg: '#08070d',
+      accent: '#08070d',
+    },
+    {
+      id: 'arch-ghost',
+      emoji: '👻',
+      title: 'El Fantasma',
+      roast: 'Modo avión espiritual. Aparece cuando menos lo esperas.',
+      score: (m) => (m.rank === members.length && members.length >= 3 ? 950 : 0) + m.longestAbsenceDays * 5,
+      proof: (m) => ({ label: 'msgs enviados', value: fmtNum(m.messageCount) }),
+      bg: 'linear-gradient(160deg, #0f172a 0%, #334155 100%)',
+      fg: '#ffffff',
+      accent: '#cbd5e1',
+    },
+    {
+      id: 'arch-vampire',
+      emoji: '🦇',
+      title: 'El Nocturno',
+      roast: 'Mientras todos duermen, recién está calentando.',
+      score: (m) => m.nightPercent * 4 + m.nightMessages * 0.12,
+      proof: (m) => ({ label: 'en la madrugada', value: `${Math.round(m.nightPercent)}%` }),
+      bg: 'linear-gradient(160deg, #1b0b3b 0%, #7c3aed 100%)',
+      fg: '#ffffff',
+      accent: '#e9d5ff',
+    },
+    {
+      id: 'arch-podcaster',
+      emoji: '🎙️',
+      title: 'El Podcaster',
+      roast: 'Manda audios que se escuchan en velocidad 2x.',
+      score: (m) => (m.messageCount > 0 ? (m.audioCount / m.messageCount) * 600 : 0) + m.audioCount * 0.6,
+      proof: (m) => ({ label: 'audios enviados', value: fmtNum(m.audioCount) }),
+      bg: 'linear-gradient(155deg, #ff5500 0%, #b91c1c 100%)',
+      fg: '#ffffff',
+      accent: '#fed7aa',
+    },
+    {
+      id: 'arch-sticker',
+      emoji: '🏷️',
+      title: 'El Stickerólogo',
+      roast: 'Comunica sentimientos exclusivamente en formato .webp.',
+      score: (m) => (m.messageCount > 0 ? (m.stickerCount / m.messageCount) * 550 : 0) + m.stickerCount * 0.4,
+      proof: (m) => ({ label: 'stickers', value: fmtNum(m.stickerCount) }),
+      bg: 'linear-gradient(155deg, #a78bfa 0%, #22d3ee 100%)',
+      fg: '#08070d',
+      accent: '#08070d',
+    },
+    {
+      id: 'arch-novelist',
+      emoji: '📜',
+      title: 'El Novelista',
+      roast: 'Nunca dice algo en 3 palabras si puede usar 45.',
+      score: (m) => m.avgWordsPerMsg * 14,
+      proof: (m) => ({ label: 'palabras/msg', value: m.avgWordsPerMsg.toFixed(1) }),
+      bg: 'linear-gradient(155deg, #fb7185 0%, #f43f5e 100%)',
+      fg: '#08070d',
+      accent: '#08070d',
+    },
+    {
+      id: 'arch-fast',
+      emoji: '⚡',
+      title: 'El Relámpago',
+      roast: 'Vive con el chat abierto y responde antes de que termines.',
+      score: (m) => (m.medianReplyMs !== null && m.replySampleCount >= 3 ? Math.max(0, 120 - m.medianReplyMs / 60000) : 0),
+      proof: (m) => ({ label: 'responde en', value: m.medianReplyMs !== null ? fmtDurationMs(m.medianReplyMs) : '—' }),
+      bg: 'linear-gradient(155deg, #22d3ee 0%, #0ea5e9 100%)',
+      fg: '#08070d',
+      accent: '#08070d',
+    },
+    {
+      id: 'arch-seen',
+      emoji: '🧊',
+      title: 'Clava el Visto',
+      roast: 'Responde mentalmente y se olvida de apretar enviar.',
+      score: (m) => (m.medianReplyMs !== null && m.replySampleCount >= 3 ? Math.min(180, m.medianReplyMs / 60000) : 0),
+      proof: (m) => ({ label: 'tarda en volver', value: m.medianReplyMs !== null ? fmtDurationMs(m.medianReplyMs) : '—' }),
+      bg: 'linear-gradient(160deg, #0c4a6e 0%, #1e1b4b 100%)',
+      fg: '#ffffff',
+      accent: '#7dd3fc',
+    },
+    {
+      id: 'arch-comedian',
+      emoji: '😂',
+      title: 'La Risa Oficial',
+      roast: 'Si algo da gracia en este grupo, estuvo ahí.',
+      score: (m) => m.laughterReceived * 4 + m.laughterGiven * 0.4,
+      proof: (m) => ({ label: 'risas generadas', value: fmtNum(Math.max(m.laughterReceived, m.laughterGiven)) }),
+      bg: 'linear-gradient(155deg, #1ed760 0%, #a3e635 100%)',
+      fg: '#08070d',
+      accent: '#08070d',
+    },
+    {
+      id: 'arch-deleter',
+      emoji: '🕵️',
+      title: 'El Misterioso',
+      roast: 'Dice algo arriesgado y borra la evidencia al segundo.',
+      score: (m) => m.deletedCount * 16 + (m.messageCount > 0 ? (m.deletedCount / m.messageCount) * 800 : 0),
+      proof: (m) => ({ label: 'msgs borrados', value: fmtNum(m.deletedCount) }),
+      bg: 'linear-gradient(160deg, #18181b 0%, #701a75 100%)',
+      fg: '#ffffff',
+      accent: '#f0abfc',
+    },
+    {
+      id: 'arch-early',
+      emoji: '☕',
+      title: 'Club del Café',
+      roast: 'Activa el grupo antes de que suene la segunda alarma.',
+      score: (m) => m.morningPercent * 3.5 + m.morningMessages * 0.1,
+      proof: (m) => ({ label: 'en la mañana', value: `${Math.round(m.morningPercent)}%` }),
+      bg: 'linear-gradient(155deg, #fde047 0%, #fb923c 100%)',
+      fg: '#08070d',
+      accent: '#08070d',
+    },
+    {
+      id: 'arch-asker',
+      emoji: '❓',
+      title: 'El Interrogador',
+      roast: 'Siempre abre la encuesta mental del grupo.',
+      score: (m) => (m.messageCount > 0 ? (m.questionsCount / m.messageCount) * 260 : 0),
+      proof: (m) => ({ label: 'preguntas', value: fmtNum(m.questionsCount) }),
+      bg: 'linear-gradient(155deg, #8b5cf6 0%, #ec4899 100%)',
+      fg: '#ffffff',
+      accent: '#fde047',
+    },
+    {
+      id: 'arch-drama',
+      emoji: '🎭',
+      title: 'Pura Intensidad',
+      roast: 'No habla: narra cada momento como si fuera final de novela.',
+      score: (m) => (m.messageCount > 0 ? (m.exclamationCount / m.messageCount) * 260 : 0),
+      proof: (m) => ({ label: 'exclamaciones', value: fmtNum(m.exclamationCount) }),
+      bg: 'linear-gradient(155deg, #ff2d75 0%, #ff6b2b 100%)',
+      fg: '#08070d',
+      accent: '#08070d',
+    },
+    {
+      id: 'arch-linker',
+      emoji: '🔗',
+      title: 'El Curador',
+      roast: 'Nutre al grupo con memes, links y videos sin parar.',
+      score: (m) => m.linkCount * 8 + m.imageCount * 0.9,
+      proof: (m) => ({ label: 'links y fotos', value: fmtNum(m.linkCount + m.imageCount) }),
+      bg: 'linear-gradient(155deg, #10b981 0%, #06b6d4 100%)',
+      fg: '#08070d',
+      accent: '#08070d',
+    },
+    {
+      id: 'arch-weekend',
+      emoji: '🎉',
+      title: 'Alma de Viernes',
+      roast: 'Se guarda toda la energía social para el fin de semana.',
+      score: (m) => m.weekendPercent * 1.4,
+      proof: (m) => ({ label: 'vie-dom', value: `${Math.round(m.weekendPercent)}%` }),
+      bg: 'linear-gradient(155deg, #c084fc 0%, #f472b6 100%)',
+      fg: '#08070d',
+      accent: '#08070d',
+    },
+    {
+      id: 'arch-streak',
+      emoji: '🔥',
+      title: 'El Constante',
+      roast: 'El pilar emocional que siempre responde presente.',
+      score: (m) => m.longestStreakDays * 2.5 + m.activeDays * 0.3,
+      proof: (m) => ({ label: 'racha máxima', value: `${m.longestStreakDays}d` }),
+      bg: 'linear-gradient(155deg, #ea580c 0%, #facc15 100%)',
+      fg: '#08070d',
+      accent: '#08070d',
+    },
+    {
+      id: 'arch-spark',
+      emoji: '✨',
+      title: 'La Chispa',
+      roast: 'Cuando todo se enfría, llega con el comentario exacto.',
+      score: (m) => m.conversationStarts * 1.8,
+      proof: (m) => ({ label: 'charlas abiertas', value: fmtNum(m.conversationStarts) }),
+      bg: 'linear-gradient(155deg, #ec4899 0%, #8b5cf6 100%)',
+      fg: '#ffffff',
+      accent: '#fef08a',
+    },
+    {
+      id: 'arch-minimal',
+      emoji: '🗿',
+      title: 'El Minimalista',
+      roast: 'Máxima autoridad con el mínimo esfuerzo posible.',
+      score: (m) => (m.avgWordsPerMsg > 0 ? Math.max(0, 60 - m.avgWordsPerMsg * 6) : 0),
+      proof: (m) => ({ label: 'palabras/msg', value: m.avgWordsPerMsg.toFixed(1) }),
+      bg: 'linear-gradient(155deg, #64748b 0%, #1e293b 100%)',
+      fg: '#ffffff',
+      accent: '#e2e8f0',
+    },
+    {
+      id: 'arch-burst',
+      emoji: '💥',
+      title: 'Ráfaga Pura',
+      roast: 'Si tiene una idea, te enteras en seis mensajes consecutivos.',
+      score: (m) => m.maxConsecutiveMsgs * 6,
+      proof: (m) => ({ label: 'seguidos máx', value: `${m.maxConsecutiveMsgs}` }),
+      bg: 'linear-gradient(155deg, #06b6d4 0%, #1ed760 100%)',
+      fg: '#08070d',
+      accent: '#08070d',
+    },
+    {
+      id: 'arch-wildcard',
+      emoji: '🃏',
+      title: 'El Comodín',
+      roast: 'Impredecible, legendario y necesario en cualquier caos.',
+      score: () => 1,
+      proof: (m) => ({ label: 'mensajes', value: fmtNum(m.messageCount) }),
+      bg: 'linear-gradient(155deg, #f43f5e 0%, #6366f1 100%)',
+      fg: '#ffffff',
+      accent: '#fde047',
+    },
+  ];
+
+  // Priorizar al #1 primero y al último si hay >= 3, luego el resto por actividad
+  for (const m of members) {
+    // Si tiene badge de premio oficial y no fue usado aún, priorizar su arquetipo afín
+    const ranked = archetypeCatalog
+      .map((a) => ({ a, s: a.score(m) }))
+      .sort((x, y) => y.s - x.s);
+    const chosen = ranked.find((r) => !usedArchetypes.has(r.a.id))?.a ?? ranked[0].a;
+    usedArchetypes.add(chosen.id);
+    const pf = chosen.proof(m);
+    m.archetype = {
+      id: chosen.id,
+      emoji: chosen.emoji,
+      title: chosen.title,
+      roast: chosen.roast,
+      proofLabel: pf.label,
+      proofValue: pf.value,
+      bg: chosen.bg,
+      fg: chosen.fg,
+      accent: chosen.accent,
+    };
   }
 
   // Palabras y bigramas top globales

@@ -183,7 +183,8 @@ export function StoryViewer({
     <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden bg-[#05040a] sm:px-4 sm:py-5">
       {/* Desktop ambient glow matching current slide */}
       <div
-        className={`pointer-events-none absolute inset-0 opacity-35 blur-3xl transition-all duration-700 ${currentSlide.themeClass}`}
+        className={`pointer-events-none absolute inset-0 opacity-40 blur-3xl transition-all duration-700 ${currentSlide.themeClass}`}
+        style={currentSlide.style}
       />
 
       {/* Desktop Top Utility Bar */}
@@ -249,19 +250,20 @@ export function StoryViewer({
             pointerDownTime.current = Date.now();
           }}
           className={`noise-overlay relative flex h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden text-white sm:h-auto sm:aspect-[9/16] sm:w-[392px] sm:rounded-[32px] sm:border sm:border-white/15 sm:shadow-[0_25px_90px_-20px_rgba(0,0,0,0.9)] ${currentSlide.themeClass}`}
+          style={currentSlide.style}
         >
-          {/* Floating decorative orbs inside card */}
-          <div className="pointer-events-none absolute -top-20 -right-16 h-56 w-56 rounded-full bg-white/10 blur-3xl animate-float-slow" />
-          <div className="pointer-events-none absolute -bottom-24 -left-16 h-56 w-56 rounded-full bg-white/10 blur-3xl animate-float-alt" />
+          {/* Subtle light sheen inside card */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/15 to-transparent z-[1]" />
 
           {/* Story progress bars (excluded from PNG export) */}
           <div
             data-export-ignore="true"
             className="relative z-30 flex flex-col gap-2 px-4 pt-3 sm:pt-3.5"
           >
-            <div className="flex gap-1">
+            <div className="flex gap-[3px]">
               {slides.map((sl, i) => {
                 const width = i < index ? 100 : i === index ? progress : 0;
+                const darkInk = currentSlide.isDarkChrome === false;
                 return (
                   <button
                     key={sl.id}
@@ -270,11 +272,15 @@ export function StoryViewer({
                       setIndex(i);
                       setProgress(0);
                     }}
-                    className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/25"
+                    className={`h-[3px] flex-1 overflow-hidden rounded-full ${
+                      darkInk ? 'bg-black/25' : 'bg-white/28'
+                    }`}
                     aria-label={`Ir a ${sl.label}`}
                   >
                     <div
-                      className="h-full rounded-full bg-white transition-[width] duration-75 ease-linear"
+                      className={`h-full rounded-full transition-[width] duration-75 ease-linear ${
+                        darkInk ? 'bg-black' : 'bg-white'
+                      }`}
                       style={{ width: `${width}%` }}
                     />
                   </button>
@@ -283,12 +289,20 @@ export function StoryViewer({
             </div>
 
             {/* In-card top controls (ignored on PNG) */}
-            <div className="flex items-center justify-between text-white/90">
+            <div
+              className={`flex items-center justify-between ${
+                currentSlide.isDarkChrome === false ? 'text-black' : 'text-white/90'
+              }`}
+            >
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setPaused((p) => !p)}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-black/35 backdrop-blur-md hover:bg-black/55"
+                  className={`flex h-7 w-7 items-center justify-center rounded-full backdrop-blur-md ${
+                    currentSlide.isDarkChrome === false
+                      ? 'bg-black/15 hover:bg-black/25'
+                      : 'bg-black/35 hover:bg-black/55'
+                  }`}
                   aria-label={paused ? 'Reanudar' : 'Pausar'}
                 >
                   {paused ? <Play className="h-3.5 w-3.5 fill-current" /> : <Pause className="h-3.5 w-3.5" />}
@@ -296,12 +310,16 @@ export function StoryViewer({
                 <button
                   type="button"
                   onClick={() => setSoundOn((s) => !s)}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-black/35 backdrop-blur-md hover:bg-black/55"
+                  className={`flex h-7 w-7 items-center justify-center rounded-full backdrop-blur-md ${
+                    currentSlide.isDarkChrome === false
+                      ? 'bg-black/15 hover:bg-black/25'
+                      : 'bg-black/35 hover:bg-black/55'
+                  }`}
                   aria-label={soundOn ? 'Silenciar' : 'Activar sonido'}
                 >
                   {soundOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
                 </button>
-                <span className="ml-1 font-mono-data text-[10px] font-bold text-white/75">
+                <span className="ml-1 font-mono-data text-[10px] font-extrabold opacity-80">
                   {index + 1}/{slides.length}
                 </span>
               </div>
@@ -310,7 +328,9 @@ export function StoryViewer({
                 <button
                   type="button"
                   onClick={onOpenSettings}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-black/35 backdrop-blur-md"
+                  className={`flex h-7 w-7 items-center justify-center rounded-full backdrop-blur-md ${
+                    currentSlide.isDarkChrome === false ? 'bg-black/15' : 'bg-black/35'
+                  }`}
                   aria-label="Ajustar"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -318,7 +338,9 @@ export function StoryViewer({
                 <button
                   type="button"
                   onClick={onOpenSummary}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-black/35 backdrop-blur-md"
+                  className={`flex h-7 w-7 items-center justify-center rounded-full backdrop-blur-md ${
+                    currentSlide.isDarkChrome === false ? 'bg-black/15' : 'bg-black/35'
+                  }`}
                   aria-label="Resumen"
                 >
                   <LayoutGrid className="h-3.5 w-3.5" />
@@ -326,7 +348,9 @@ export function StoryViewer({
                 <button
                   type="button"
                   onClick={onResetFile}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-black/35 backdrop-blur-md"
+                  className={`flex h-7 w-7 items-center justify-center rounded-full backdrop-blur-md ${
+                    currentSlide.isDarkChrome === false ? 'bg-black/15' : 'bg-black/35'
+                  }`}
                   aria-label="Salir"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -418,8 +442,8 @@ export function StoryViewer({
         </button>
       </div>
 
-      {/* Slide label pills (desktop) */}
-      <div className="relative z-20 mt-3 hidden max-w-3xl flex-wrap items-center justify-center gap-1.5 sm:flex">
+      {/* Slide label pills (desktop scrollable) */}
+      <div className="no-scrollbar relative z-20 mt-3 hidden max-w-3xl gap-1.5 overflow-x-auto px-2 pb-1 sm:flex">
         {slides.map((sl, i) => (
           <button
             key={sl.id}
@@ -428,7 +452,7 @@ export function StoryViewer({
               setIndex(i);
               setProgress(0);
             }}
-            className={`rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
+            className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
               i === index
                 ? 'bg-white text-[#08070d]'
                 : 'bg-white/8 text-white/60 hover:bg-white/15 hover:text-white'

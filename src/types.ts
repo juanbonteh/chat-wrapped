@@ -57,6 +57,18 @@ export interface EmojiStat {
   count: number;
 }
 
+export interface MemberArchetype {
+  id: string;
+  emoji: string;
+  title: string;
+  roast: string;
+  proofLabel: string;
+  proofValue: string;
+  bg: string;
+  fg: string;
+  accent: string;
+}
+
 export interface MemberStats {
   name: string;
   color: string;
@@ -100,6 +112,8 @@ export interface MemberStats {
   bestPartner: { name: string; count: number; percent: number } | null;
   longestAbsenceDays: number;
   hourDistribution: number[]; // 24
+  weekendPercent: number;
+  archetype: MemberArchetype;
   badges: AwardCard[];
 }
 
@@ -114,6 +128,8 @@ export interface AwardCard {
   statLabel: string;
   statValue: string;
   accent: string;
+  bg: string;
+  fg: string;
   category: 1 | 2 | 3;
 }
 
