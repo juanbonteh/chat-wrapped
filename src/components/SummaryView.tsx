@@ -14,6 +14,7 @@ import {
   Trophy,
   Quote,
   Film,
+  Link2,
 } from 'lucide-react';
 import type { GroupWrappedStats, MemberStats } from '../types';
 import { fmtDurationMs, fmtHour, fmtNum, shortName } from '../lib/format';
@@ -26,6 +27,8 @@ interface SummaryViewProps {
   onOpenSettings: () => void;
   onOpenVideoExport: () => void;
   onResetFile: () => void;
+  hideSettings?: boolean;
+  shareUrl?: string;
 }
 
 function MemberCard({ member, stats }: { member: MemberStats; stats: GroupWrappedStats }) {
@@ -119,6 +122,8 @@ export function SummaryView({
   onOpenSettings,
   onOpenVideoExport,
   onResetFile,
+  hideSettings = false,
+  shareUrl,
 }: SummaryViewProps) {
   const [selectedName, setSelectedName] = useState(stats.members[0]?.name ?? '');
   const [busy, setBusy] = useState<'none' | 'member-dl' | 'member-share'>('none');
@@ -205,14 +210,28 @@ export function SummaryView({
               <Film className="h-3.5 w-3.5" />
               Descargar video
             </button>
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-bold hover:bg-white/20"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              Año / Nombres
-            </button>
+            {shareUrl && (
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(shareUrl).then(() => notify('Link copiado para el grupo'));
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-bold hover:bg-white/20"
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                Copiar link
+              </button>
+            )}
+            {!hideSettings && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-bold hover:bg-white/20"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                Año / Nombres
+              </button>
+            )}
             <button
               type="button"
               onClick={onResetFile}

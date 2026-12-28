@@ -27,6 +27,7 @@ interface StoryViewerProps {
   onOpenSettings: () => void;
   onOpenVideoExport: () => void;
   onResetFile: () => void;
+  hideSettings?: boolean;
 }
 
 const SLIDE_DURATION_MS = 6500;
@@ -37,6 +38,7 @@ export function StoryViewer({
   onOpenSettings,
   onOpenVideoExport,
   onResetFile,
+  hideSettings = false,
 }: StoryViewerProps) {
   const slides = useMemo(() => buildSlides(stats), [stats]);
   const [index, setIndex] = useState(0);
@@ -202,15 +204,17 @@ export function StoryViewer({
         </button>
 
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white/85 backdrop-blur-md hover:bg-white/20"
-            title="Año y nombres"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            Ajustar
-          </button>
+          {!hideSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white/85 backdrop-blur-md hover:bg-white/20"
+              title="Año y nombres"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              Ajustar
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenSummary}
@@ -328,16 +332,18 @@ export function StoryViewer({
               </div>
 
               <div className="flex items-center gap-1.5 sm:hidden">
-                <button
-                  type="button"
-                  onClick={onOpenSettings}
-                  className={`flex h-7 w-7 items-center justify-center rounded-full backdrop-blur-md ${
-                    currentSlide.isDarkChrome === false ? 'bg-black/15' : 'bg-black/35'
-                  }`}
-                  aria-label="Ajustar"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                </button>
+                {!hideSettings && (
+                  <button
+                    type="button"
+                    onClick={onOpenSettings}
+                    className={`flex h-7 w-7 items-center justify-center rounded-full backdrop-blur-md ${
+                      currentSlide.isDarkChrome === false ? 'bg-black/15' : 'bg-black/35'
+                    }`}
+                    aria-label="Ajustar"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={onOpenSummary}
