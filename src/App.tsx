@@ -7,6 +7,7 @@ import { LandingView } from './components/LandingView';
 import { StoryViewer } from './components/StoryViewer';
 import { SummaryView } from './components/SummaryView';
 import { ChatSettingsModal } from './components/ChatSettingsModal';
+import { ExportVideoModal } from './components/ExportVideoModal';
 
 type ViewMode = 'landing' | 'stories' | 'summary';
 
@@ -34,6 +35,7 @@ export function App() {
   const [aliases, setAliases] = useState<Record<string, string>>({});
   const [excludedMembers, setExcludedMembers] = useState<string[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [videoExportOpen, setVideoExportOpen] = useState(false);
 
   const stats = useMemo(() => {
     if (!chat) return null;
@@ -93,6 +95,7 @@ export function App() {
     setError(null);
     setProgress(0);
     setSettingsOpen(false);
+    setVideoExportOpen(false);
   };
 
   if (view === 'landing' || !chat || !stats) {
@@ -115,6 +118,7 @@ export function App() {
           stats={stats}
           onOpenSummary={() => setView('summary')}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenVideoExport={() => setVideoExportOpen(true)}
           onResetFile={handleReset}
         />
       ) : (
@@ -122,8 +126,13 @@ export function App() {
           stats={stats}
           onReplayStories={() => setView('stories')}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenVideoExport={() => setVideoExportOpen(true)}
           onResetFile={handleReset}
         />
+      )}
+
+      {videoExportOpen && (
+        <ExportVideoModal stats={stats} onClose={() => setVideoExportOpen(false)} />
       )}
 
       {settingsOpen && (
@@ -139,6 +148,7 @@ export function App() {
             setAliases(next.aliases);
             setExcludedMembers(next.excludedMembers);
             setSettingsOpen(false);
+    setVideoExportOpen(false);
           }}
           onClose={() => setSettingsOpen(false)}
         />

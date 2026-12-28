@@ -13,6 +13,7 @@ import {
   MessageCircle,
   Trophy,
   Quote,
+  Film,
 } from 'lucide-react';
 import type { GroupWrappedStats, MemberStats } from '../types';
 import { fmtDurationMs, fmtHour, fmtNum, shortName } from '../lib/format';
@@ -23,6 +24,7 @@ interface SummaryViewProps {
   stats: GroupWrappedStats;
   onReplayStories: () => void;
   onOpenSettings: () => void;
+  onOpenVideoExport: () => void;
   onResetFile: () => void;
 }
 
@@ -115,6 +117,7 @@ export function SummaryView({
   stats,
   onReplayStories,
   onOpenSettings,
+  onOpenVideoExport,
   onResetFile,
 }: SummaryViewProps) {
   const [selectedName, setSelectedName] = useState(stats.members[0]?.name ?? '');
@@ -193,6 +196,14 @@ export function SummaryView({
             >
               <Play className="h-3.5 w-3.5 fill-current" />
               Ver stories
+            </button>
+            <button
+              type="button"
+              onClick={onOpenVideoExport}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#facc15]/40 bg-[#facc15]/15 px-3.5 py-2 text-xs font-extrabold text-[#facc15] transition hover:bg-[#facc15]/25"
+            >
+              <Film className="h-3.5 w-3.5" />
+              Descargar video
             </button>
             <button
               type="button"

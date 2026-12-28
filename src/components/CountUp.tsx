@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useStaticRender } from '../lib/staticMode';
 
 interface CountUpProps {
   value: number;
@@ -17,9 +18,14 @@ export function CountUp({
   suffix = '',
   prefix = '',
 }: CountUpProps) {
-  const [display, setDisplay] = useState(0);
+  const isStatic = useStaticRender();
+  const [display, setDisplay] = useState(isStatic ? value : 0);
 
   useEffect(() => {
+    if (isStatic) {
+      setDisplay(value);
+      return;
+    }
     let raf = 0;
     const start = performance.now();
     const tick = (now: number) => {
@@ -33,15 +39,16 @@ export function CountUp({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [value, duration]);
+  }, [value, duration, isStatic]);
 
+  const shown = isStatic ? value : display;
   const formatted =
     decimals > 0
-      ? display.toLocaleString('es-ES', {
+      ? shown.toLocaleString('es-ES', {
           minimumFractionDigits: decimals,
           maximumFractionDigits: decimals,
         })
-      : Math.round(display).toLocaleString('es-ES');
+      : Math.round(shown).toLocaleString('es-ES');
 
   return (
     <span className={className}>

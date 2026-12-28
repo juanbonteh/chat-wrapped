@@ -247,3 +247,19 @@
   background: rgba(255, 255, 255, 0.055);
   border: 1px solid rgba(255, 255, 255, 0.11);
 }
+
+/* Force instant final state when rendering slides offscreen for video export */
+.export-static,
+.export-static * {
+  animation: none !important;
+  transition: none !important;
+}
+.export-static .animate-pop-in,
+.export-static .animate-emoji {
+  opacity: 1 !important;
+  transform: none !important;
+}
+.export-static .animate-grow-x,
+.export-static .animate-grow-y {
+  transform: scale(1) !important;
+}

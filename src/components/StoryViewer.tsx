@@ -14,6 +14,7 @@ import {
   X,
   Check,
   Loader2,
+  Film,
 } from 'lucide-react';
 import type { GroupWrappedStats } from '../types';
 import { buildSlides } from './StorySlides';
@@ -24,6 +25,7 @@ interface StoryViewerProps {
   stats: GroupWrappedStats;
   onOpenSummary: () => void;
   onOpenSettings: () => void;
+  onOpenVideoExport: () => void;
   onResetFile: () => void;
 }
 
@@ -33,6 +35,7 @@ export function StoryViewer({
   stats,
   onOpenSummary,
   onOpenSettings,
+  onOpenVideoExport,
   onResetFile,
 }: StoryViewerProps) {
   const slides = useMemo(() => buildSlides(stats), [stats]);
@@ -377,27 +380,38 @@ export function StoryViewer({
               type="button"
               onClick={handleDownload}
               disabled={exporting !== 'none'}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-black/45 px-4 py-2.5 text-xs font-extrabold text-white backdrop-blur-md border border-white/15"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-black/45 px-3 py-2.5 text-xs font-extrabold text-white backdrop-blur-md border border-white/15"
             >
               {exporting === 'download' ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Download className="h-3.5 w-3.5" />
               )}
-              Guardar 9:16
+              PNG
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPaused(true);
+                onOpenVideoExport();
+              }}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-black/45 px-3 py-2.5 text-xs font-extrabold text-white backdrop-blur-md border border-white/15"
+            >
+              <Film className="h-3.5 w-3.5 text-[#facc15]" />
+              Video
             </button>
             <button
               type="button"
               onClick={handleShare}
               disabled={exporting !== 'none'}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#1ed760] px-4 py-2.5 text-xs font-extrabold text-[#08070d]"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#1ed760] px-3 py-2.5 text-xs font-extrabold text-[#08070d]"
             >
               {exporting === 'share' ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Share2 className="h-3.5 w-3.5" />
               )}
-              Compartir
+              Enviar
             </button>
           </div>
         </div>
@@ -413,30 +427,41 @@ export function StoryViewer({
       </div>
 
       {/* Desktop Bottom Export Controls */}
-      <div className="relative z-20 mt-4 hidden w-full max-w-[392px] items-center justify-center gap-2.5 sm:flex">
+      <div className="relative z-20 mt-4 hidden w-full max-w-[392px] items-center justify-center gap-2 sm:flex">
         <button
           type="button"
           onClick={handleDownload}
           disabled={exporting !== 'none'}
-          className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-extrabold text-white backdrop-blur-md transition hover:bg-white/20"
+          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-2.5 text-xs font-extrabold text-white backdrop-blur-md transition hover:bg-white/20"
         >
           {exporting === 'download' ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
-            <Download className="h-4 w-4" />
+            <Download className="h-3.5 w-3.5" />
           )}
-          Descargar PNG 9:16
+          PNG 9:16
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setPaused(true);
+            onOpenVideoExport();
+          }}
+          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-[#facc15]/40 bg-[#facc15]/15 px-3 py-2.5 text-xs font-extrabold text-[#facc15] backdrop-blur-md transition hover:bg-[#facc15]/25"
+        >
+          <Film className="h-3.5 w-3.5" />
+          Video
         </button>
         <button
           type="button"
           onClick={handleShare}
           disabled={exporting !== 'none'}
-          className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-[#1ed760] px-4 py-2.5 text-xs font-extrabold text-[#08070d] transition hover:brightness-110"
+          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#1ed760] px-3 py-2.5 text-xs font-extrabold text-[#08070d] transition hover:brightness-110"
         >
           {exporting === 'share' ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
-            <Share2 className="h-4 w-4" />
+            <Share2 className="h-3.5 w-3.5" />
           )}
           Compartir
         </button>
