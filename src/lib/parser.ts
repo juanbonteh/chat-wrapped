@@ -36,36 +36,36 @@ const SYSTEM_BODY_PATTERNS = [
   /nadie fuera de este chat/i,
   /end-to-end encrypted/i,
   /no one outside of this chat/i,
-  /creó (?:el|este) grupo/i,
-  /created (?:this )?group/i,
-  /te añadió|te agregó|added you/i,
-  /(?:añadió|agregó) a\b/i,
-  /(?:eliminó|sacó|quitó) a\b/i,
-  /\b(?:salió|abandonó)(?: del grupo)?\.?$/i,
+  /(?:creó|creaste|se creó) (?:el|este) grupo/i,
+  /(?:created|you created) (?:this )?group/i,
+  /te añadió|te agregó|added you|te uniste/i,
+  /(?:añadió|agregó|añadiste|agregaste|se añadió|se agregó) a\b/i,
+  /(?:eliminó|sacó|quitó|eliminaste|sacaste|quitaste|se eliminó|se sacó) a\b/i,
+  /\b(?:salió|abandonó|saliste)(?: del grupo)?\.?$/i,
   /\bleft$/i,
-  /cambió el asunto|cambió el nombre del grupo|changed the subject/i,
-  /cambió el ícono|cambió la imagen|changed this group's icon/i,
-  /cambió la descripción|changed the group description/i,
-  /se unió usando el enlace|joined using this group's invite link/i,
+  /(?:cambió|cambiaste|se cambió) el asunto|(?:cambió|cambiaste|se cambió) el nombre del grupo|changed the subject/i,
+  /(?:cambió|cambiaste|se cambió) el ícono|(?:cambió|cambiaste|se cambió) la imagen|changed this group's icon/i,
+  /(?:cambió|cambiaste|se cambió) la descripción|changed the group description/i,
+  /(?:cambió|cambiaste|se cambió) los ajustes|actualizó los permisos|updated group settings/i,
+  /se unió usando el enlace|joined using this group's invite link|unió usando un enlace/i,
   /cambió su número de teléfono|changed their phone number/i,
-  /ahora eres admin|now an admin/i,
-  /ya no eres admin|no longer an admin/i,
-  /mensajes temporales|disappearing messages/i,
-  /se restableció el enlace|reset this group's invite link/i,
-  /fijó un mensaje|pinned a message/i,
-  /inició una videollamada|inició una llamada|started a call/i,
+  /ahora eres admin|ahora es admin|ya no eres admin|now an admin|no longer an admin/i,
+  /mensajes temporales|disappearing messages|temporizador de mensajes/i,
+  /(?:se restableció|restableciste) el enlace|reset this group's invite link/i,
+  /(?:fijó|fijaste|se fijó) un mensaje|pinned a message/i,
+  /(?:inició|iniciaste) una (?:video)?llamada|started a call|llamada (?:de voz |video)?perdida|missed (?:voice |video )?call/i,
   /llamada grupal|group call/i,
-  /tu código de seguridad cambió|your security code with/i,
+  /tu código de seguridad cambió|se cambió el código de seguridad|your security code with/i,
   /esperando este mensaje|waiting for this message/i,
-  /solo los administradores pueden enviar/i,
-  /los administradores pueden editar/i,
-  /se cambió el código de seguridad/i,
-  /actualizó los permisos del grupo/i,
-  /empresa usa un servicio seguro/i,
+  /solo los admin(?:istradores)? pueden enviar|los administradores pueden editar/i,
+  /empresa usa un servicio seguro|business uses a secure service/i,
+  /se añadió a la comunidad|added to the community|creaste una comunidad|esta comunidad/i,
+  /se desactivó la opción|activaste|desactivaste los mensajes/i,
+  /cambió el temporizador|actualizaste el temporizador|turned on disappearing|turned off disappearing/i,
 ];
 
 const STRICT_SYSTEM_RE =
-  /cifrad[oa]s? de extremo a extremo|ni siquiera whatsapp puede leerlos|nadie fuera de este chat|end-to-end encrypted|no one outside of this chat|esperando este mensaje|waiting for this message|tu código de seguridad cambió|your security code with/i;
+  /cifrad[oa]s? de extremo a extremo|ni siquiera whatsapp puede leerlos|nadie fuera de este chat|end-to-end encrypted|no one outside of this chat|esperando este mensaje|waiting for this message|tu código de seguridad cambió|your security code with|creaste (?:el|este) grupo|you created this group|cambió el asunto|cambiaste el asunto|cambió el ícono|cambiaste el ícono|cambió la descripción|cambiaste la descripción|ahora eres admin|se restableció el enlace|mensajes temporales|disappearing messages|missed (?:voice |video )?call|llamada (?:de voz |video)?perdida/i;
 
 function cleanLine(raw: string): string {
   return raw.replace(INVISIBLE_RE, '').replace(SPACE_NORM_RE, ' ');
@@ -423,13 +423,33 @@ export function parseWhatsAppText(
 
   // Asegurar orden cronológico estable
   messages.sort((a, b) => a.timestamp - b.timestamp || a.id - b.id);
+
+  const groupName = inferGroupName(fileName, rawMessages);
+
+  // Salvaguarda iOS: en chats grupales (3+ emisores), si aparece un emisor con el
+  // nombre exacto del grupo y muy pocos mensajes (<= 5), son avisos de sistema de WhatsApp.
+  if (participantSet.size >= 3) {
+    const normGroup = groupName.trim().toLowerCase();
+    const groupSenderMsgs = messages.filter((m) => m.sender.trim().toLowerCase() === normGroup);
+    if (groupSenderMsgs.length > 0 && groupSenderMsgs.length <= 5) {
+      const dropSet = new Set(groupSenderMsgs.map((m) => m.sender));
+      const kept = messages.filter((m) => !dropSet.has(m.sender));
+      if (kept.length > 0) {
+        systemMessages += groupSenderMsgs.length;
+        messages.length = 0;
+        messages.push(...kept);
+        for (const s of dropSet) participantSet.delete(s);
+        yearCounts.clear();
+        for (const m of messages) yearCounts.set(m.year, (yearCounts.get(m.year) ?? 0) + 1);
+      }
+    }
+  }
+
   for (let i = 0; i < messages.length; i++) messages[i].id = i;
 
   const years = Array.from(yearCounts.entries())
     .map(([year, count]) => ({ year, count }))
     .sort((a, b) => b.year - a.year);
-
-  const groupName = inferGroupName(fileName, rawMessages);
 
   onProgress?.(78, 'Preparando estadísticas…');
 
